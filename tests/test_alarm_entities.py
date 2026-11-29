@@ -90,6 +90,8 @@ async def test_alarm_platforms_add_all_entities(hass) -> None:
         ("high", True),
         ("low", True),
         ("warning", True),
+        ("unknown", None),
+        ("UNKNOWN", None),
         (None, False),
         (42, False),
     ],

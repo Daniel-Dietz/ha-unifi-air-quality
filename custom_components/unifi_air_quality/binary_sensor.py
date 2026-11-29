@@ -134,6 +134,8 @@ class UnifiAirQualityAlarmBinarySensor(UnifiAirQualityEntity, BinarySensorEntity
         status = self._measurement_status
         if status is None:
             return False
+        if status.casefold() == "unknown":
+            return None
         return status.casefold() not in _NON_ALARM_STATUSES
 
     @property

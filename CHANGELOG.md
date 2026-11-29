@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.2 — Isolate unavailable Protect measurements
+
+- Accept Protect's explicit `unknown` measurement status, including null values
+  returned by disconnected UP-AirQuality sensors, without invalidating online peers.
+- Revoke freshness for unavailable readings and keep unknown alarm classifications
+  distinct from confirmed alarms and all-clear states. Preserve independent event
+  evidence and strict validation of unsupported protocol fields.
+- Add mixed-inventory and WebSocket recovery regression tests.
+
 ## 0.6.1 — Protect alarm reconciliation and secret-history hardening
 
 - Filter unrelated Protect sensor alarms before UP-AirQuality metric validation,

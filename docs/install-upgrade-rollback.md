@@ -6,23 +6,23 @@ while retaining an existing Home Assistant setup.
 
 ## Supported distribution and identity
 
-The fork identifies this release as **0.6.1** in `manifest.json`,
+The fork identifies this release as **0.6.2** in `manifest.json`,
 `pyproject.toml` and `CHANGELOG.md`. The supported package is the
-**`v0.6.1` GitHub Release**, pointing to one reviewed, validated main commit.
+**`v0.6.2` GitHub Release**, pointing to one reviewed, validated main commit.
 The protected pull request must pass Tests, Security, HACS and Hassfest before
 merging; the release publisher checks those same four jobs on the accepted
 main commit. The release tag must never be retargeted. Feature branches
 and unmerged candidates are not supported deployments.
 
-A version number alone does not identify a commit. Record the `v0.6.1` tag,
+A version number alone does not identify a commit. Record the `v0.6.2` tag,
 its complete 40-character release commit SHA and the Home Assistant version
 in installation notes. The component's `manifest.json` identifies this fork
-and reports `0.6.1`. The ZIP linked from the README uses the version tag;
+and reports `0.6.2`. The ZIP linked from the README uses the version tag;
 keep the original ZIP and release SHA for recovery. The archive filename
 identifies the tag, not its commit. The optional `BUILD_COMMIT` marker below
 holds the same public commit ID for staged deployments without credentials.
 
-Version `v0.6.1` is published from the accepted main commit by a restricted
+Version `v0.6.2` is published from the accepted main commit by a restricted
 GitHub Actions workflow after four successful required checks for the same SHA.
 HACS can select the published tag rather than an unpinned moving branch.
 For reproducible recovery, retain package backups or use the pinned-commit
@@ -65,7 +65,7 @@ with its own full backup; this component's rollback cannot downgrade HA itself.
    ```
 
    Confirm `rev-parse HEAD` equals the recorded full SHA and the staged manifest
-   says `0.6.1`. An equivalent immutable archive URL is
+   says `0.6.2`. An equivalent immutable archive URL is
    `https://github.com/Daniel-Dietz/ha-unifi-air-quality/archive/FULL_COMMIT_SHA.tar.gz`;
    replace the placeholder with the same accepted 40-character SHA. Keep the
    original archive filename containing that SHA, or record it in `BUILD_COMMIT`
@@ -117,7 +117,7 @@ removes the integration entries, devices and entities. It is not equivalent to
 the HACS package-only removal described above. Keep using Marketplace's update
 action for a Marketplace-managed copy.
 
-HACS can manage the fork custom repository using its published `v0.6.1`
+HACS can manage the fork custom repository using its published `v0.6.2`
 release. Select that version, record its SHA and use the documented
 download/restart flow. Moving-branch HACS downloads do not provide the same
 reproducible reference as a versioned release or manually pinned commit.
@@ -127,7 +127,7 @@ reproducible reference as a versioned release or manually pinned commit.
 Stop Home Assistant, replace the complete active component folder with the saved
 previous package (including its build marker, if present), and start HA. Preserve
 the config entry and `.storage`; do not delete/recreate entities. Confirm the
-same identity/customization checklist and readings. Version 0.6.1 keeps config
+same identity/customization checklist and readings. Version 0.6.2 keeps config
 entry schema version 1 and does not require a destructive data migration.
 
 The disposable test below checks preserved identities for its synthetic
