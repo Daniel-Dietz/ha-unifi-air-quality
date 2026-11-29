@@ -61,6 +61,7 @@ _HTTP_TIMEOUT = ClientTimeout(total=25, connect=10, sock_connect=10, sock_read=1
 _WS_OPEN_TIMEOUT_SECONDS = 12
 _NON_ALARM_STATUSES = frozenset({"good", "neutral", "normal", "safe"})
 _ALARM_STATUSES = frozenset({"high", "low", "critical", "detected"})
+_UNKNOWN_MEASUREMENT_STATUS = "unknown"
 _MEASUREMENT_KEYS = frozenset(
     {
         "co2",
@@ -370,7 +371,7 @@ def _validate_sensor(sensor: Mapping[str, Any]) -> None:
         if isinstance(reading, Mapping) and "status" in reading:
             status = reading["status"]
             if not isinstance(status, str) or status.casefold() not in (
-                _NON_ALARM_STATUSES | _ALARM_STATUSES
+                _NON_ALARM_STATUSES | _ALARM_STATUSES | {_UNKNOWN_MEASUREMENT_STATUS}
             ):
                 raise ProtectProtocolError("Unsupported measurement status")
 
@@ -707,8 +708,20 @@ class PrivateProtectClient:
             metric = _canonical_metric(wire_metric)
             if wire_metric != metric and metric in readings:
                 continue
+            key = (device_id, metric)
+            if isinstance(reading, Mapping):
+                status = reading.get("status")
+                if isinstance(status, str) and status.casefold() == (
+                    _UNKNOWN_MEASUREMENT_STATUS
+                ):
+                    self._metric_verified_at.pop(key, None)
+                    continue
+                if "value" not in reading:
+                    continue
             value = reading.get("value") if isinstance(reading, Mapping) else reading
-            if isinstance(value, (int, float)) and not isinstance(value, bool):
+            if value is None:
+                self._metric_verified_at.pop(key, None)
+            elif isinstance(value, (int, float)) and not isinstance(value, bool):
                 # Schema validation already excluded non-finite numeric values.
                 self._verified_at[device_id] = monotonic()
                 self._metric_verified_at[(device_id, metric)] = monotonic()
@@ -1394,6 +1407,30 @@ class PrivateProtectClient:
             status = measurement.get("status")
             if not isinstance(status, str) or not status:
                 continue
+            key = (device_id, metric)
+            if status.casefold() == _UNKNOWN_MEASUREMENT_STATUS:
+                # Missing classification is neither an alarm nor an all-clear.
+                # Retire the sensor source without emitting an alarm transition.
+                if self._sensor_alarm_states.pop(key, None) is not None:
+                    self._unresolvable_alarm_metrics.add(key)
+                active_event = next(
+                    (
+                        alarm
+                        for event_id, alarm in self._active_alarm_events.items()
+                        if self._alarm_event_devices.get(event_id) == device_id
+                        and alarm.metric == metric
+                    ),
+                    None,
+                )
+                if active_event is None:
+                    if self._alarm_states.pop(key, None) is not None:
+                        self._uncertain_alarm_metrics.add(key)
+                    self._alarm_verified_at.pop(key, None)
+                else:
+                    # An independent active event remains authoritative, but
+                    # the unknown sensor status cannot extend its freshness.
+                    self._alarm_states[key] = active_event
+                continue
             raw_value = measurement.get("value")
             value = (
                 raw_value
@@ -1402,7 +1439,6 @@ class PrivateProtectClient:
                 else None
             )
             alarm = ProtectAlarm(metric, status, value)
-            key = (device_id, metric)
             if status.casefold() in _NON_ALARM_STATUSES:
                 # A current normal reading resolves retired event identities and
                 # unresolvable history; still-active events remain independent sources.

@@ -930,3 +930,102 @@ async def test_pushes_cannot_postpone_safety_refresh_and_unload_cancels_it(
         with pytest.raises(asyncio.CancelledError):
             await first
         assert refresh.await_count == 1
+
+async def test_offline_unknown_measurements_do_not_invalidate_online_peers():
+    """Protect sends null/unknown for every metric of a disconnected sensor."""
+    payload = {
+        "nvr": {"id": "console"},
+        "sensors": [
+            {
+                "id": "offline",
+                "type": "UP-AirQuality",
+                "isConnected": False,
+                "airQuality": {
+                    metric: {"value": None, "status": "unknown"}
+                    for metric in ("temperature", "humidity", "co2")
+                },
+            },
+            *[
+                {
+                    "id": device_id,
+                    "type": "UP-AirQuality",
+                    "isConnected": True,
+                    "airQuality": {
+                        "temperature": {"value": 20.5, "status": "neutral"},
+                        "humidity": {"value": 37.9, "status": "neutral"},
+                    },
+                }
+                for device_id in ("bedroom", "laundry")
+            ],
+        ],
+    }
+    client = _client(FakeSession(FakeResponse(), FakeResponse(payload=payload)))
+    snapshot = await client.async_get_snapshot()
+    assert not client.protocol_error
+    assert len(snapshot.devices) == 3
+    assert not snapshot.devices[0].is_connected
+    assert not snapshot.devices[0].active_alarms
+    for metric in ("temperature", "humidity"):
+        assert not client.is_measurement_fresh("offline", metric)
+        assert not client.is_alarm_fresh("offline", metric)
+        for device_id in ("bedroom", "laundry"):
+            assert client.is_measurement_fresh(device_id, metric)
+            assert client.is_alarm_fresh(device_id, metric)
+
+
+async def test_unknown_push_revokes_metric_without_false_alarm_or_all_clear(
+    load_fixture,
+):
+    """Unknown/empty readings do not renew freshness or end active alarms."""
+    payload = json.loads(load_fixture("bootstrap_air_quality.json"))
+    client = _client(FakeSession(FakeResponse(), FakeResponse(payload=payload)))
+    await client.async_get_snapshot()
+    device_id = "anonymous-air-quality-id"
+    events = []
+    client.subscribe_alarm_events(events.append)
+    push(client, {"airQuality": {"temperature": {"value": 25, "status": "high"}}})
+    assert client.is_measurement_fresh(device_id, "temperature")
+    assert client.is_alarm_fresh(device_id, "temperature")
+    assert [event.transition for event in events] == ["started"]
+    push(client, {"airQuality": {"temperature": {"status": "unknown"}}})
+    assert not client.protocol_error
+    assert not client.is_measurement_fresh(device_id, "temperature")
+    assert not client.is_alarm_fresh(device_id, "temperature")
+    assert client.is_measurement_fresh(device_id, "co2")
+    assert [event.transition for event in events] == ["started"]
+    push(client, {"airQuality": {"temperature": {"value": None, "status": "unknown"}}})
+    assert not client.is_measurement_fresh(device_id, "temperature")
+    push(client, {"airQuality": {"temperature": {"value": 20, "status": "neutral"}}})
+    assert client.is_measurement_fresh(device_id, "temperature")
+    assert client.is_alarm_fresh(device_id, "temperature")
+    assert [event.transition for event in events] == ["started", "ended"]
+    push(client, {"airQuality": {"temperature": {"value": None}}})
+    assert not client.is_measurement_fresh(device_id, "temperature")
+
+
+async def test_unknown_status_does_not_invalidate_independent_alarm_event(load_fixture):
+    """An independently verified event is not cleared or refreshed by unknown."""
+    payload = json.loads(load_fixture("bootstrap_air_quality.json"))
+    client = _client(FakeSession(FakeResponse(), FakeResponse(payload=payload)))
+    with patch("custom_components.unifi_air_quality.api.monotonic", return_value=100):
+        await client.async_get_snapshot()
+        events = []
+        client.subscribe_alarm_events(events.append)
+        started = json.loads(load_fixture("websocket_alarm_events.json"))[
+            "extreme_started"
+        ]
+        client._process_websocket_payload(
+            _frame(started["action"]) + _frame(started["data"])
+        )
+    device_id = "anonymous-air-quality-id"
+    with patch("custom_components.unifi_air_quality.api.monotonic", return_value=150):
+        push(client, {"airQuality": {"co2": {"value": None, "status": "unknown"}}})
+        assert client.is_alarm_fresh(device_id, "co2")
+        assert not client.is_measurement_fresh(device_id, "co2")
+        assert client.snapshot.devices[0].active_alarms[0].metric == "co2"
+        assert [event.transition for event in events] == ["started"]
+        assert client.diagnostic_freshness(device_id)["alarms"]["co2"][
+            "age_seconds"
+        ] == 50
+    with patch("custom_components.unifi_air_quality.api.monotonic", return_value=220):
+        assert not client.is_alarm_fresh(device_id, "co2")
