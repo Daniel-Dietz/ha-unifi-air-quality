@@ -6,7 +6,8 @@
   returned by disconnected UP-AirQuality sensors, without invalidating online peers.
 - Revoke freshness for unavailable readings and keep unknown alarm classifications
   distinct from confirmed alarms and all-clear states. Preserve independent event
-  evidence and strict validation of unsupported protocol fields.
+  evidence with its own verification timestamp and strict validation of
+  unsupported protocol fields.
 - Add mixed-inventory and WebSocket recovery regression tests.
 
 ## 0.6.1 — Protect alarm reconciliation and secret-history hardening

@@ -1029,3 +1029,32 @@ async def test_unknown_status_does_not_invalidate_independent_alarm_event(load_f
         ] == 50
     with patch("custom_components.unifi_air_quality.api.monotonic", return_value=220):
         assert not client.is_alarm_fresh(device_id, "co2")
+
+
+async def test_unknown_fallback_uses_event_age_not_retired_sensor_status(load_fixture):
+    """A later high classification cannot renew an older surviving event."""
+    payload = json.loads(load_fixture("bootstrap_air_quality.json"))
+    client = _client(FakeSession(FakeResponse(), FakeResponse(payload=payload)))
+    device_id = "anonymous-air-quality-id"
+    with patch("custom_components.unifi_air_quality.api.monotonic", return_value=100):
+        await client.async_get_snapshot()
+        started = json.loads(load_fixture("websocket_alarm_events.json"))[
+            "extreme_started"
+        ]
+        client._process_websocket_payload(
+            _frame(started["action"]) + _frame(started["data"])
+        )
+    with patch("custom_components.unifi_air_quality.api.monotonic", return_value=200):
+        push(client, {"airQuality": {"co2": {"value": 1300, "status": "high"}}})
+        assert client.is_alarm_fresh(device_id, "co2")
+    with patch("custom_components.unifi_air_quality.api.monotonic", return_value=230):
+        push(client, {"airQuality": {"co2": {"value": None, "status": "unknown"}}})
+        assert not client.is_alarm_fresh(device_id, "co2")
+        assert client.diagnostic_freshness(device_id)["alarms"]["co2"][
+            "age_seconds"
+        ] == 130
+        assert not client.is_measurement_fresh(device_id, "co2")
+        assert client.snapshot.devices[0].active_alarms[0].value == 1200
+    with patch("custom_components.unifi_air_quality.api.monotonic", return_value=231):
+        push(client, {}, operation="remove", id=device_id)
+        assert not client._alarm_event_verified_at

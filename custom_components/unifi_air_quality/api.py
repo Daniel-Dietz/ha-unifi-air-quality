@@ -495,6 +495,8 @@ class PrivateProtectClient:
         self._alarm_callbacks: set[Callable[[ProtectAlarmEvent], None]] = set()
         self._raw_alarm_events: dict[str, dict[str, Any]] = {}
         self._active_alarm_events: dict[str, ProtectAlarm] = {}
+        # Separate event evidence from later sensor classifications.
+        self._alarm_event_verified_at: dict[str, float] = {}
         self._alarm_event_devices: dict[str, str] = {}
         self._sensor_alarm_states: dict[tuple[str, str], ProtectAlarm] = {}
         self._alarm_states: dict[tuple[str, str], ProtectAlarm] = {}
@@ -1231,6 +1233,7 @@ class PrivateProtectClient:
         alarm = ProtectAlarm(metric=metric, status=status, value=value)
         if is_ended:
             alarm = self._active_alarm_events.pop(event_id, None) or alarm
+            self._alarm_event_verified_at.pop(event_id, None)
             known_event = self._raw_alarm_events.pop(event_id, None) is not None
             self._alarm_event_devices.pop(event_id, None)
         else:
@@ -1258,6 +1261,8 @@ class PrivateProtectClient:
                 pending.cursor = cursor
 
         now = monotonic()
+        if not is_ended:
+            self._alarm_event_verified_at[event_id] = now
         self._verified_at[device_id] = now
         unresolved = self._has_retired_alarm_source(key)
         confirmed_by_sensor = key in self._sensor_alarm_states
@@ -1325,6 +1330,11 @@ class PrivateProtectClient:
             event_id: alarm
             for event_id, alarm in self._active_alarm_events.items()
             if (self._alarm_event_devices[event_id], alarm.metric) in preserved
+        }
+        self._alarm_event_verified_at = {
+            event_id: verified
+            for event_id, verified in self._alarm_event_verified_at.items()
+            if event_id in self._active_alarm_events
         }
         # Keep a bounded history of event identities, independent of active state.
         retired = [
@@ -1413,23 +1423,28 @@ class PrivateProtectClient:
                 # Retire the sensor source without emitting an alarm transition.
                 if self._sensor_alarm_states.pop(key, None) is not None:
                     self._unresolvable_alarm_metrics.add(key)
-                active_event = next(
+                active_event_id = max(
                     (
-                        alarm
+                        event_id
                         for event_id, alarm in self._active_alarm_events.items()
                         if self._alarm_event_devices.get(event_id) == device_id
                         and alarm.metric == metric
+                        and event_id in self._alarm_event_verified_at
                     ),
-                    None,
+                    key=self._alarm_event_verified_at.__getitem__,
+                    default=None,
                 )
-                if active_event is None:
+                if active_event_id is None:
                     if self._alarm_states.pop(key, None) is not None:
                         self._uncertain_alarm_metrics.add(key)
                     self._alarm_verified_at.pop(key, None)
                 else:
                     # An independent active event remains authoritative, but
                     # the unknown sensor status cannot extend its freshness.
-                    self._alarm_states[key] = active_event
+                    self._alarm_states[key] = self._active_alarm_events[active_event_id]
+                    self._alarm_verified_at[key] = self._alarm_event_verified_at[
+                        active_event_id
+                    ]
                 continue
             raw_value = measurement.get("value")
             value = (
@@ -1536,6 +1551,7 @@ class PrivateProtectClient:
                 continue
             self._alarm_event_devices.pop(event_id, None)
             self._active_alarm_events.pop(event_id, None)
+            self._alarm_event_verified_at.pop(event_id, None)
             self._raw_alarm_events.pop(event_id, None)
 
     @staticmethod
