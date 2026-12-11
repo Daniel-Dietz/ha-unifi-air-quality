@@ -8,15 +8,9 @@ permissions:
   contents: read
 
 jobs:
-  tests:
-    name: Home Assistant ${{ matrix.homeassistant }}
+  tests-current:
+    name: Home Assistant 2026.12.2
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - homeassistant: "2026.10.4"
-            helpers: "0.13.375"
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -25,17 +19,42 @@ jobs:
       - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
         with:
           python-version: "3.14"
-          cache: pip
-      - run: >-
-          pip install -e .
-          'homeassistant==${{ matrix.homeassistant }}'
-          'pytest-homeassistant-custom-component==${{ matrix.helpers }}'
-          'ruff==0.17.5'
-      - run: ruff check .
-      - run: pytest
+      - run: python -m pip install uv==0.13.8
+      - run: uv sync --python "$(command -v python)" --extra test
+      - run: .venv/bin/python dev/verify_json_runtime.py
+      - run: .venv/bin/ruff check .
+      - run: .venv/bin/python dev/run_tests.py
       - name: Exercise package upgrade and rollback in disposable HA
-        run: python dev/run_migration_smoke.py
+        run: .venv/bin/python dev/run_migration_smoke.py
+
+  # This is the existing protected check. It still runs the exact older HA
+  # release, with the original JSON library actually removed. Failure of the
+  # current supported baseline must fail this required check, not skip it.
+  tests:
+    name: Home Assistant 2026.10.4
+    needs: tests-current
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require current baseline success
+        env:
+          CURRENT_RESULT: ${{ needs.tests-current.result }}
+        run: test "$CURRENT_RESULT" = success
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip install uv==0.13.8
+      - run: uv sync --python "$(command -v python)" --extra legacy-test
+      - run: .venv/bin/python dev/verify_json_runtime.py
+      - run: .venv/bin/ruff check .
+      - run: .venv/bin/python dev/run_tests.py
+      - name: Exercise package upgrade and rollback in disposable HA
+        run: .venv/bin/python dev/run_migration_smoke.py
       - name: Verify development binds only loopback
         run: |
           docker compose -f dev/compose.yaml config --format json > /tmp/compose.json
-          python dev/check_compose_binding.py /tmp/compose.json
+          .venv/bin/python dev/check_compose_binding.py /tmp/compose.json

@@ -2,6 +2,10 @@
 
 ## 0.6.3 — In-place account changes and upstream device identity
 
+- Require Home Assistant 2026.12.2 or newer following the upstream JSON
+  security update. Test and audit with the original orjson distribution
+  removed and the maintained meteorjson compatibility replacement verified.
+  Retain the protected older-version compatibility job during the transition.
 - Reconfigure an existing console's local username and password without replacing
   its config entry, device/entity IDs, options or user customizations. Keep the
   saved password only for an unchanged username; validate the proposed connection

@@ -68,3 +68,14 @@ def test_incomplete_and_skipped_results_fail_closed():
         )
         == []
     )
+
+
+def test_audit_rejects_original_orjson_even_without_advisories():
+    """Never accept the original distribution based on a missing advisory."""
+    report = {
+        "dependencies": [
+            {"name": "orjson", "version": "3.13.0", "vulns": []},
+            {"name": "meteorjson", "version": "3.13.0", "vulns": []},
+        ]
+    }
+    assert audit_findings(report, [], date(2026, 12, 11))

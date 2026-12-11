@@ -41,7 +41,7 @@ not attempted destructive changes. Retain the pinned commit and package for
    review as described in the [maintainer guide](maintainer-ruleset.md).
 3. The [publisher](../.github/workflows/release.yml) runs on manifest changes
    on protected main or manual dispatch from main. A workflow-only change
-   must not trigger a release. The publisher requires all four validations
+   must not trigger a release. The publisher requires all five validations, including the current HA baseline
    on the same current main SHA and refuses existing mismatched or orphaned
    tags. It never modifies a published release or reuses its name.
 4. After creation, or on a same-commit retry, the publisher verifies the

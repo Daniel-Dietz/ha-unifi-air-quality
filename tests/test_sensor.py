@@ -61,7 +61,12 @@ def test_sensor_reads_value_status_and_device_info() -> None:
     assert entity.native_value == 418
     assert entity.extra_state_attributes == {"protect_status": "neutral"}
     assert entity.available
-    assert entity.device_info["model"] == "UP-AirQuality"
+    info = entity.device_info
+    assert info is not None
+    if hasattr(info, "model"):
+        assert info.model == "UP-AirQuality"
+    else:
+        assert info["model"] == "UP-AirQuality"
 
 
 def test_zero_value_is_preserved() -> None:

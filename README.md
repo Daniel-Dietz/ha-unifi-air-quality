@@ -29,13 +29,16 @@ network. It does not need MQTT or an additional bridge.
 
 You need:
 
-- **Home Assistant 2026.10.4 or newer**, with an administrator account.
+- **Home Assistant 2026.12.2 or newer**, with an administrator account.
 - A UniFi console running **Protect**, with at least one **UP-AirQuality**
   sensor already adopted and showing readings in Protect.
 - The console's local hostname or IP address and its HTTPS port, normally
   **443**. Home Assistant must be able to reach that address.
 - A dedicated **local UniFi OS account** with access to Protect and the sensors.
 - A Home Assistant backup before installing or updating the integration.
+
+The minimum HA version includes the official [JSON security update](https://alerts.home-assistant.io/alerts/orjson/).
+Do not downgrade HA to use an earlier package.
 
 This integration is for **UP-AirQuality**. Configure the console's address,
 not the sensor's address. You add the integration once per console; its
@@ -62,12 +65,12 @@ used in that form.
 ## Install the integration
 
 Choose one method for your Home Assistant version: **Home Assistant Marketplace**
-(2026.11 or newer), **HACS** (2026.10.4–2026.10.x), or a **manual installation**
+(recommended), **HACS** if already installed, or a **manual installation**
 without a package manager.
 
 ### Option 1: Home Assistant Marketplace
 
-On **Home Assistant 2026.11 or newer**, use the built-in Marketplace if you
+Use the built-in Marketplace if you
 prefer to manage downloads and updates in the Home Assistant interface.
 
 1. Open **Settings → Marketplace**.
@@ -88,8 +91,7 @@ for the GitHub connection and download controls.
 
 ### Option 2: HACS
 
-On **Home Assistant 2026.10.4–2026.10.x**, you can use HACS if it is already
-installed.
+You can use HACS on a supported Home Assistant release if it is already installed.
 
 1. Open **HACS**.
 2. Select **⋮ → Custom repositories**.

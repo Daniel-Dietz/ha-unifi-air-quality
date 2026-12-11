@@ -61,7 +61,7 @@ jobs:
               env.write(f"RELEASE_TAG=v{version}\n")
           print(f"Prepared immutable release v{version}")
           PY
-      - name: Require four successful validation checks on this main commit
+      - name: Require all five successful validation checks on this main commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -83,6 +83,7 @@ jobs:
               raise SystemExit("Refusing to release an obsolete main commit")
           required = {
               "Home Assistant 2026.10.4",
+              "Home Assistant 2026.12.2",
               "Security scan",
               "HACS validation",
               "Hassfest validation",

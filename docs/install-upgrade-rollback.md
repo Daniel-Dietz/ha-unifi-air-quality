@@ -10,7 +10,7 @@ The fork identifies this release as **0.6.3** in `manifest.json`,
 `pyproject.toml` and `CHANGELOG.md`. The supported package is the
 **`v0.6.3` GitHub Release**, pointing to one reviewed, validated main commit.
 The protected pull request must pass Tests, Security, HACS and Hassfest before
-merging; the release publisher checks those same four jobs on the accepted
+merging; the release publisher checks those four jobs and the current HA 2026.12.2 job on the accepted
 main commit. The release tag must never be retargeted. Feature branches
 and unmerged candidates are not supported deployments.
 
@@ -23,7 +23,7 @@ identifies the tag, not its commit. The optional `BUILD_COMMIT` marker below
 holds the same public commit ID for staged deployments without credentials.
 
 Version `v0.6.3` is published from the accepted main commit by a restricted
-GitHub Actions workflow after four successful required checks for the same SHA.
+GitHub Actions workflow after five successful validation jobs for the same SHA.
 HACS can select the published tag rather than an unpinned moving branch.
 For reproducible recovery, retain package backups or use the pinned-commit
 manual instructions below. Existing release tags must never be moved or reused.
@@ -40,7 +40,8 @@ releases, require the successful publisher verification of the exact commit,
 `immutable: true` and GitHub's signed release attestation. See the
 [release runbook](release-runbook.md) for evidence and recovery procedures.
 
-Home Assistant **2026.10.4** is the minimum and the tested/audited baseline.
+Home Assistant **2026.12.2** is the supported minimum and tested/audited
+baseline. The old HA 2026.10.4 job is a transitional compatibility check only.
 Upgrade older HA installations first. That HA upgrade is a separate operation
 with its own full backup; this component's rollback cannot downgrade HA itself.
 
@@ -160,7 +161,8 @@ history available. It exports upstream **0.5.4** at commit
 `f4692adaffc2310974efd42a2b3856a156396a8a` and uses the current checkout for the
 fork, plus the immutable previous fork release tag `v0.6.2`, asserting the loaded
 module path and manifest version. In the documented
-HA 2026.10.4 environment, each phase runs a separate process with exactly one
+HA 2026.12.2 environment (and the transitional 2026.10.4 environment), each
+phase runs a separate process with exactly one
 package:
 
 | Phase | Verified result |

@@ -133,8 +133,9 @@ def main() -> int:
             output = run(
                 [
                     sys.executable,
-                    "-m",
-                    "pytest",
+                    "-c",
+                    "import homeassistant; import pytest; "
+                    "raise SystemExit(pytest.main(__import__('sys').argv[1:]))",
                     "-q",
                     "-s",
                     "test_migration.py",

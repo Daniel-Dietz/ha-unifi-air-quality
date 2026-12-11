@@ -10,9 +10,9 @@ Malformed input raises an error and therefore also fails the check.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
-import sys
 from datetime import date
 from pathlib import Path
 
@@ -32,6 +32,9 @@ def audit_findings(report: dict, exceptions: list[dict], today: date) -> list[st
     for package in report["dependencies"]:
         if not isinstance(package, dict):
             failures.append("Malformed dependency entry")
+            continue
+        if str(package.get("name", "")).lower() == "orjson":
+            failures.append("Affected orjson distribution is still present")
             continue
         if package.get("skip_reason"):
             # The repository itself is editable and has no distribution advisory feed.
@@ -77,7 +80,15 @@ def audit_findings(report: dict, exceptions: list[dict], today: date) -> list[st
 
 def main() -> int:
     """Enforce the report policy and HA baseline, then print the inventory hash."""
-    report = json.loads(Path(sys.argv[1]).read_text())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("report", type=Path)
+    parser.add_argument(
+        "--legacy-compatibility",
+        action="store_true",
+        help="Audit the transitional HA 2026.10.4 test environment",
+    )
+    args = parser.parse_args()
+    report = json.loads(args.report.read_text())
     exceptions = json.loads(Path("security-advisories.json").read_text())
     failures = audit_findings(report, exceptions, date.today())
     if failures:
@@ -88,7 +99,16 @@ def main() -> int:
         for package in report["dependencies"]
         if not package.get("skip_reason")
     )
-    supported_ha = json.loads(Path("hacs.json").read_text())["homeassistant"]
+    supported_ha = (
+        "2026.10.4"
+        if args.legacy_compatibility
+        else json.loads(Path("hacs.json").read_text())["homeassistant"]
+    )
+    if not {("meteorjson", "3.13.0"), ("meteorjson-orjson", "0.1.0")} <= set(
+        inventory
+    ):
+        print("Dependency inventory does not include the verified JSON replacement")
+        return 1
     if ("homeassistant", supported_ha) not in inventory:
         print("Dependency inventory does not cover the declared HA baseline")
         return 1

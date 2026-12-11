@@ -14,12 +14,22 @@ def test_supported_ha_baseline_matches_tests_and_audit():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
     baseline = json.loads((ROOT / "hacs.json").read_text())["homeassistant"]
     workflow = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())
-    matrix = workflow["jobs"]["tests"]["strategy"]["matrix"]["include"]
-    assert [row["homeassistant"] for row in matrix] == [baseline]
+    assert workflow["jobs"]["tests-current"]["name"] == f"Home Assistant {baseline}"
+    assert workflow["jobs"]["tests"]["name"] == "Home Assistant 2026.10.4"
+    assert workflow["jobs"]["tests"]["needs"] == "tests-current"
+    assert workflow["jobs"]["tests"]["if"] == "always()"
+    first = workflow["jobs"]["tests"]["steps"][0]
+    assert first["run"] == 'test "$CURRENT_RESULT" = success'
+    assert first["env"]["CURRENT_RESULT"] == ("${{ needs.tests-current.result }}")
     assert (
         f"homeassistant=={baseline}"
         in project["project"]["optional-dependencies"]["test"]
     )
+    extras = project["project"]["optional-dependencies"]
+    assert "homeassistant==2026.10.4" in extras["legacy-test"]
+    assert "meteorjson[orjson]==3.13.0" in extras["test"]
+    assert "meteorjson[orjson]==3.13.0" in extras["legacy-test"]
+    assert project["tool"]["uv"]["exclude-dependencies"] == ["orjson"]
     compose = yaml.safe_load((ROOT / "dev/compose.yaml").read_text())
     assert compose["services"]["homeassistant"]["image"].endswith(":" + baseline)
 
@@ -59,6 +69,10 @@ def test_ruleset_requires_actual_unique_job_contexts():
         15368
     }
     assert len(expected) == 4
+    release = (ROOT / ".github/workflows/release.yml").read_text()
+    for context in expected | {"Home Assistant 2026.12.2"}:
+        assert f'"{context}"' in release
+
 
 def test_release_publisher_runs_only_on_main_with_scoped_write_permission():
     """Publishing is separate from read-only validation and never runs on PRs."""

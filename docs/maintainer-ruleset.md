@@ -21,6 +21,12 @@ and has no bypass actors. These are the exact final GitHub Actions job contexts:
 | HACS | `HACS validation` |
 | Hassfest | `Hassfest validation` |
 
+The HA 2026.12.2 job is an additional current-baseline gate. The existing
+protected HA 2026.10.4 job genuinely runs that version in a remediated isolated
+test environment and fails if the current-baseline job is not successful.
+The release publisher independently requires all five job contexts. No live
+ruleset change or bypass is needed for this transition.
+
 The names are deliberately distinct. A workflow name alone is not a check
 context. The JSON binds each check to the verified GitHub Actions app
 (`integration_id: 15368`). Confirm that source when importing. Do not remove a

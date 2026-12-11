@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -24,13 +25,23 @@ from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import label_registry as lr
 from homeassistant.helpers import restore_state as rs
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.plugins import mock_storage
 
 from custom_components.unifi_air_quality.api import snapshot_from_bootstrap
 from custom_components.unifi_air_quality.const import DOMAIN
 
-pytest_plugins = ["pytest_homeassistant_custom_component"]
+if find_spec("pytest_homeassistant") is not None:
+    from pytest_homeassistant.common import MockConfigEntry, mock_storage
+
+    @pytest.fixture
+    def hass_config_dir(hass_tmp_config_dir):
+        """Keep the official helper's config in the disposable test directory."""
+        return hass_tmp_config_dir
+else:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant_custom_component.plugins import mock_storage
+
+    pytest_plugins = ["pytest_homeassistant_custom_component"]
+
 STATE = Path(os.environ["MIGRATION_STATE"])
 PHASE = os.environ["MIGRATION_PHASE"]
 
