@@ -11,6 +11,7 @@ If Protect assigns a new ID, Home Assistant sees a new device.
 | Sensor is paired and online | Entities remain available while their individual data is fresh. Explicit device removal is refused. |
 | Sensor is paired but offline | Registry metadata is retained and entities become unavailable. Explicit device removal is refused. |
 | Protect cannot provide a valid inventory | Registry metadata is retained. A timeout, rejected login or incompatible response cannot authorize removal. |
+| Legacy HA device record with fresh unambiguous evidence of a known non-target Protect model | Explicit HA removal may be allowed; ambiguous or unfamiliar models remain protected. |
 | Sensor is no longer paired, confirmed by a new valid inventory | The user can explicitly remove its device from the Home Assistant device page. |
 
 To remove a sensor permanently:
@@ -22,6 +23,12 @@ To remove a sensor permanently:
 3. The integration fetches a new inventory and verifies the console identity
    before allowing removal. If Protect cannot be reached, restore connectivity and
    retry. Disabling certificate verification is not a cleanup workaround.
+
+The integration discovers only UP-AirQuality devices. A model-less record needs
+a distinctive finite air-quality reading in a validated HTTP inventory to
+establish eligibility; an already confirmed ID survives temporary null readings.
+A conflicting or foreign model cannot be used for writes. Cleanup uses fresh
+HTTP-only pairing evidence, never a cached or racing WebSocket removal.
 
 Deleting a device is an explicit request to remove its registry entries. Back up
 Home Assistant if you need to preserve custom names and other user settings before

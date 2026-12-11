@@ -3,8 +3,9 @@
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import voluptuous as vol
 from homeassistant.config_entries import SOURCE_RECONFIGURE
-from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -24,11 +25,26 @@ RECONFIGURE = {
     CONF_HOST: "new-protect.local",
     CONF_PORT: 8443,
     CONF_VERIFY_SSL: True,
+    CONF_USERNAME: USER_INPUT[CONF_USERNAME],
 }
 
 
 @pytest.mark.parametrize("verify_ssl", [False, True])
-async def test_reconfigure_preserves_identity_and_options(hass, verify_ssl):
+@pytest.mark.parametrize(
+    "credentials",
+    [
+        {},
+        {CONF_PASSWORD: ""},
+        {CONF_PASSWORD: USER_INPUT[CONF_PASSWORD] + "-rotated"},
+        {
+            CONF_USERNAME: "another-local-account",
+            CONF_PASSWORD: USER_INPUT[CONF_PASSWORD] + "-new",
+        },
+    ],
+)
+async def test_reconfigure_preserves_identity_and_options(
+    hass, verify_ssl, credentials
+):
     """Validate the same console before updating endpoint data and reloading."""
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -59,16 +75,26 @@ async def test_reconfigure_preserves_identity_and_options(hass, verify_ssl):
         form = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
         )
-        defaults = {key.schema: key.default() for key in form["data_schema"].schema}
+        defaults = {
+            key.schema: key.default() if callable(key.default) else key.default
+            for key in form["data_schema"].schema
+        }
         assert defaults[CONF_VERIFY_SSL] is verify_ssl
-        assert set(defaults) == set(RECONFIGURE)
+        assert set(defaults) == set(RECONFIGURE) | {CONF_PASSWORD}
+        assert defaults[CONF_USERNAME] == USER_INPUT[CONF_USERNAME]
+        assert defaults[CONF_PASSWORD] is vol.UNDEFINED
         result = await hass.config_entries.flow.async_configure(
-            form["flow_id"], RECONFIGURE
+            form["flow_id"], {**RECONFIGURE, **credentials}
         )
+        expected = {**USER_INPUT, **RECONFIGURE, **credentials}
+        if not credentials.get(CONF_PASSWORD):
+            expected[CONF_PASSWORD] = USER_INPUT[CONF_PASSWORD]
+        assert clients.call_args.kwargs["username"] == expected[CONF_USERNAME]
+        assert clients.call_args.kwargs["password"] == expected[CONF_PASSWORD]
         await hass.async_block_till_done()
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
-    assert entry.data == {**USER_INPUT, **RECONFIGURE}
+    assert entry.data == expected
     assert entry.unique_id == "console-id"
     assert entry.title == "My console"
     assert entry.options == {"saved_led_brightness": {"device-id": 75}}
@@ -91,7 +117,10 @@ async def test_reconfigure_preserves_identity_and_options(hass, verify_ssl):
         (_snapshot("different-console"), "different_console"),
     ],
 )
-async def test_reconfigure_failure_keeps_saved_connection(hass, response, expected):
+@pytest.mark.parametrize("change_account", [False, True])
+async def test_reconfigure_failure_keeps_saved_connection(
+    hass, response, expected, change_account
+):
     """Failed validation never replaces credentials, endpoint, options or identity."""
     entry = MockConfigEntry(
         domain=DOMAIN, unique_id="console-id", data=USER_INPUT.copy(), options={"x": 1}
@@ -112,8 +141,16 @@ async def test_reconfigure_failure_keeps_saved_connection(hass, response, expect
         form = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
         )
+        proposed = RECONFIGURE.copy()
+        if change_account:
+            proposed.update(
+                {
+                    CONF_USERNAME: "other-account",
+                    CONF_PASSWORD: USER_INPUT[CONF_PASSWORD] + "-rejected",
+                }
+            )
         result = await hass.config_entries.flow.async_configure(
-            form["flow_id"], RECONFIGURE
+            form["flow_id"], proposed
         )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": expected}
@@ -121,9 +158,66 @@ async def test_reconfigure_failure_keeps_saved_connection(hass, response, expect
     assert entry.unique_id == "console-id"
     assert entry.options == {"x": 1}
     reload_entry.assert_not_awaited()
-    defaults = {key.schema: key.default() for key in result["data_schema"].schema}
-    assert defaults == RECONFIGURE
+    defaults = {
+        key.schema: key.default() if callable(key.default) else key.default
+        for key in result["data_schema"].schema
+    }
+    assert defaults == {
+        **RECONFIGURE,
+        CONF_USERNAME: proposed[CONF_USERNAME],
+        CONF_PASSWORD: vol.UNDEFINED,
+    }
     clients.return_value.async_close.assert_awaited_once()
+
+
+@pytest.mark.parametrize("password", [None, ""])
+async def test_reconfigure_requires_password_when_username_changes(hass, password):
+    """Do not validate a new account with the previous account's password."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="console-id", data=USER_INPUT.copy()
+    )
+    entry.add_to_hass(hass)
+    with (
+        patch(
+            "custom_components.unifi_air_quality.config_flow.PrivateProtectClient"
+        ) as clients,
+        patch.object(hass.config_entries, "async_reload", AsyncMock()) as reload_entry,
+    ):
+        form = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
+        )
+        payload = {**RECONFIGURE, CONF_USERNAME: "another-local-account"}
+        if password is not None:
+            payload[CONF_PASSWORD] = password
+        result = await hass.config_entries.flow.async_configure(
+            form["flow_id"], payload
+        )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_auth"}
+    assert entry.data == USER_INPUT
+    clients.assert_not_called()
+    reload_entry.assert_not_awaited()
+
+
+async def test_reconfigure_rejects_empty_username(hass):
+    """Do not validate empty or whitespace-only usernames."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="console-id", data=USER_INPUT.copy()
+    )
+    entry.add_to_hass(hass)
+    with patch(
+        "custom_components.unifi_air_quality.config_flow.PrivateProtectClient"
+    ) as clients:
+        form = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            form["flow_id"], {**RECONFIGURE, CONF_USERNAME: " "}
+        )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {CONF_USERNAME: "invalid_auth"}
+    assert entry.data == USER_INPUT
+    clients.assert_not_called()
 
 
 @pytest.mark.parametrize("port", [443.5, True])

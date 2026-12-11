@@ -8,7 +8,7 @@ vulnerability details. See [GitHub's private reporting guide](https://docs.githu
 unredacted diagnostics.
 
 Security fixes target the latest accepted **tagged release**, starting with
-`v0.6.2`. Unmerged candidates and moving-branch downloads are not supported
+`v0.6.3`. Unmerged candidates and moving-branch downloads are not supported
 builds. Record the release tag and full commit SHA alongside the installed
 manifest version, as described in the
 [install/rollback policy](docs/install-upgrade-rollback.md). Release tags

@@ -4,7 +4,7 @@ The runner copies this file to a temporary pytest workspace, supplies synthetic
 fixtures and exactly one component version, and sets MIGRATION_PHASE and
 MIGRATION_STATE. This worker is not an independently runnable repository test.
 The JSON state file carries HA storage and identity comparisons between the
-upstream-install, fork-upgrade and upstream-rollback subprocesses.
+upstream and previous-fork install, upgrade and rollback subprocesses.
 """
 
 from __future__ import annotations
@@ -97,7 +97,14 @@ async def test_package_install_upgrade_rollback(hass, hass_storage):
     manifest = json.loads(
         Path("custom_components/unifi_air_quality/manifest.json").read_text()
     )
-    assert manifest["version"] == ("0.5.4" if PHASE.startswith("upstream") else "0.6.2")
+    expected_version = (
+        "0.5.4"
+        if PHASE.startswith("upstream")
+        else "0.6.2"
+        if PHASE in ("previous_fork_install", "previous_fork_rollback")
+        else "0.6.3"
+    )
+    assert manifest["version"] == expected_version
     import custom_components.unifi_air_quality.api as loaded_api
 
     assert Path(loaded_api.__file__).is_relative_to(Path.cwd())

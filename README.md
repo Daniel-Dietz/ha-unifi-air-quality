@@ -96,7 +96,7 @@ installed.
 3. Enter `https://github.com/Daniel-Dietz/ha-unifi-air-quality`, select
    **Integration** as the type, and select **Add**.
 4. Find and open **UniFi Protect Air Quality** from **Daniel-Dietz**.
-5. Select **Download**, choose the published `v0.6.2` release if a version
+5. Select **Download**, choose the published `v0.6.3` release if a version
    selector is shown, and confirm.
 6. Restart Home Assistant and continue with the connection setup below.
 
@@ -118,7 +118,7 @@ First, make sure you can copy folders into Home Assistant:
   using your host's file manager. Home Assistant apps are not available with
   Container.
 
-1. **[Download the installation ZIP](https://github.com/Daniel-Dietz/ha-unifi-air-quality/archive/refs/tags/v0.6.2.zip)** and extract it.
+1. **[Download the installation ZIP](https://github.com/Daniel-Dietz/ha-unifi-air-quality/archive/refs/tags/v0.6.3.zip)** and extract it.
    Keep the ZIP with its original filename alongside your backup.
 2. Open your **Home Assistant configuration directory**, the folder containing
    `configuration.yaml`. On Home Assistant OS this is normally `/config`.
@@ -147,7 +147,7 @@ if you need help locating that folder.
 
 **Use only one installation method for this integration.** The fixed ZIP in
 Option 3 is covered by the [supported installation policy](docs/install-upgrade-rollback.md#supported-distribution-and-identity).
-The versioned `v0.6.2` GitHub Release gives HACS and manual downloads a
+The versioned `v0.6.3` GitHub Release gives HACS and manual downloads a
 stable package reference. Record the selected tag and release commit in your
 installation notes. Marketplace-managed installations follow Marketplace's
 own update flow. Avoid having a package manager overwrite a manually
@@ -311,14 +311,19 @@ check whether an alarm is currently active.
 
 ## Change the connection or password
 
-**Address, port or certificate:** Open the existing integration entry's
-**⋮ → Reconfigure** action. Enter the changed host, port or TLS setting and
-submit. It must still be the same Protect console. Existing device names,
-entity IDs and automations remain associated with the entry.
+**Address, port, certificate or local account:** Open the existing integration
+entry's
+**⋮ → Reconfigure** action. Enter the changed connection settings or local
+username. Leave the password blank only to keep the saved password for the same
+username; supply a new password when changing the account or rotating credentials.
+The saved entry is updated only after validation. It must still be the same
+Protect console. Existing device names, entity IDs and automations remain
+associated with the entry.
 
 **Changed password:** When Home Assistant asks you to reauthenticate, enter the
-new password for the same local username. This prompt updates the password;
-it does not change the username. Keep the existing integration entry.
+new password for the same local username, or use Reconfigure to rotate it.
+Use Reconfigure (not the reauthentication prompt) to change the username.
+Keep the existing integration entry.
 
 **Another console:** Add a separate **UniFi Protect Air Quality** integration
 entry for that console.

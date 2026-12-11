@@ -1,4 +1,4 @@
-"""Configure a console, revalidate endpoint changes, and replace expired passwords."""
+"""Configure a console, revalidate connection changes, and rotate credentials."""
 
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ def _schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
 
 
 def _reconfigure_schema(defaults: dict[str, Any]) -> vol.Schema:
-    """Expose only endpoint and TLS changes, not unnecessary credential edits."""
+    """Expose connection and credential changes without returning a saved password."""
     return vol.Schema(
         {
             vol.Required(CONF_HOST, default=defaults[CONF_HOST]): TextSelector(),
@@ -81,6 +81,12 @@ def _reconfigure_schema(defaults: dict[str, Any]) -> vol.Schema:
                 CONF_PORT, default=defaults.get(CONF_PORT, DEFAULT_PORT)
             ): NumberSelector(
                 NumberSelectorConfig(min=1, max=65535, step=1, mode="box")
+            ),
+            vol.Required(
+                CONF_USERNAME, default=defaults[CONF_USERNAME]
+            ): TextSelector(),
+            vol.Optional(CONF_PASSWORD): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.PASSWORD)
             ),
             vol.Required(
                 CONF_VERIFY_SSL,
@@ -165,41 +171,52 @@ class UnifiAirQualityConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Validate host, port, and TLS changes against the saved console identity.
+        """Validate new connection settings and credentials for the saved console.
 
-        Keep credentials, entry identity, options, and registry mappings. Failed
+        Keep entry identity, options, and registry mappings. Failed
         validation leaves the saved entry untouched and shows the error in place.
         """
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
+            username = user_input.get(CONF_USERNAME, entry.data[CONF_USERNAME])
+            password = user_input.get(CONF_PASSWORD)
             changes = {
                 CONF_HOST: user_input[CONF_HOST],
                 CONF_PORT: user_input[CONF_PORT],
                 CONF_VERIFY_SSL: user_input[CONF_VERIFY_SSL],
+                CONF_USERNAME: username,
             }
-            try:
-                changes[CONF_PORT] = _validated_port(changes[CONF_PORT])
-                proposed = {**entry.data, **changes}
-                console_id, _ = await self._validate(proposed)
-            except ProtectInvalidAuth:
+            if not isinstance(username, str) or not username.strip():
+                errors[CONF_USERNAME] = "invalid_auth"
+            elif username != entry.data[CONF_USERNAME] and not password:
+                # Never attempt a different account with the saved account's secret.
                 errors["base"] = "invalid_auth"
-            except ProtectTlsError:
-                errors["base"] = "tls_error"
-            except ProtectCannotConnect:
-                errors["base"] = "cannot_connect"
-            except ProtectProtocolError:
-                errors["base"] = "invalid_response"
-            except Exception:
-                errors["base"] = "unknown"
             else:
-                if console_id != entry.unique_id:
-                    errors["base"] = "different_console"
+                if password:
+                    changes[CONF_PASSWORD] = password
+                try:
+                    changes[CONF_PORT] = _validated_port(changes[CONF_PORT])
+                    proposed = {**entry.data, **changes}
+                    console_id, _ = await self._validate(proposed)
+                except ProtectInvalidAuth:
+                    errors["base"] = "invalid_auth"
+                except ProtectTlsError:
+                    errors["base"] = "tls_error"
+                except ProtectCannotConnect:
+                    errors["base"] = "cannot_connect"
+                except ProtectProtocolError:
+                    errors["base"] = "invalid_response"
+                except Exception:
+                    errors["base"] = "unknown"
                 else:
-                    # Keep entry ID, options, credentials and registry mappings.
-                    return self.async_update_reload_and_abort(
-                        entry, data_updates=changes, reason="reconfigure_successful"
-                    )
+                    if console_id != entry.unique_id:
+                        errors["base"] = "different_console"
+                    else:
+                        # Keep entry ID, options and registry mappings.
+                        return self.async_update_reload_and_abort(
+                            entry, data_updates=changes, reason="reconfigure_successful"
+                        )
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=_reconfigure_schema({**entry.data, **(user_input or {})}),
@@ -238,7 +255,7 @@ class UnifiAirQualityConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     ),
                     errors={"base": "invalid_auth"},
                 )
-            except (ProtectCannotConnect, ProtectProtocolError):
+            except ProtectCannotConnect, ProtectProtocolError:
                 return self.async_show_form(
                     step_id="reauth_confirm",
                     data_schema=vol.Schema(

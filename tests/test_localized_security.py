@@ -47,16 +47,33 @@ async def test_tls_error_flow_resolves_localized_security_guidance(hass, catalog
         translations[f"{prefix}.step.reconfigure.data_description.verify_ssl"]
         == warning
     )
+    reconfigure = expected["step"]["reconfigure"]
+    for field in ("username", "password"):
+        assert (
+            translations[f"{prefix}.step.reconfigure.data.{field}"]
+            == (reconfigure["data"][field])
+        )
+    assert (
+        translations[f"{prefix}.step.reconfigure.description"]
+        == (reconfigure["description"])
+    )
+    assert (
+        translations[f"{prefix}.error.invalid_auth"]
+        == (expected["error"]["invalid_auth"])
+    )
     if language != "en":
         assert warning != english["step"]["user"]["data_description"]["verify_ssl"]
         assert error != english["error"]["tls_error"]
         for key in ("title", "description"):
-            assert translations[f"{prefix}.step.reconfigure.{key}"] != (
-                english["step"]["reconfigure"][key]
+            assert (
+                translations[f"{prefix}.step.reconfigure.{key}"]
+                != (english["step"]["reconfigure"][key])
             )
-        assert translations[f"{prefix}.error.different_console"] != (
-            english["error"]["different_console"]
+        assert (
+            translations[f"{prefix}.error.different_console"]
+            != (english["error"]["different_console"])
         )
-        assert translations[f"{prefix}.abort.reconfigure_successful"] != (
-            english["abort"]["reconfigure_successful"]
+        assert (
+            translations[f"{prefix}.abort.reconfigure_successful"]
+            != (english["abort"]["reconfigure_successful"])
         )

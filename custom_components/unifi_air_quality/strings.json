@@ -19,11 +19,13 @@
       },
       "reconfigure": {
         "title": "Update UniFi Protect connection",
-        "description": "Validate the new address or certificate for the same console. Existing devices and names remain.",
+        "description": "Validate the new address or certificate for the same console. Existing devices and names remain. Leave blank to keep the current password for the same username. Enter the new account's password when changing username.",
         "data": {
           "host": "Host",
           "port": "Port",
-          "verify_ssl": "Verify TLS certificate"
+          "verify_ssl": "Verify TLS certificate",
+          "username": "Local username",
+          "password": "Password"
         },
         "data_description": {
           "host": "Hostname or IP address only, without https://.",
