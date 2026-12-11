@@ -345,6 +345,29 @@ async def test_verified_write_normalization_failure_and_delayed_application(
     )
 
 
+async def test_activity_feedback_accepted_write_but_unchanged_readback(load_fixture):
+    """Issue #52: HTTP acceptance cannot override the fresh reported boolean."""
+    payload = json.loads(load_fixture("bootstrap_air_quality.json"))
+    payload["nvr"]["version"] = "7.4.114"
+    sensor = payload["sensors"][0]
+    sensor["firmwareVersion"] = "1.0.19"
+    sensor["ledSettings"] = {"isEnabled": True, "activityFeedback": True}
+    session = FakeSession(
+        FakeResponse(), [FakeResponse(payload=payload), FakeResponse(payload=payload)]
+    )
+    client = _client(session)
+    await client.async_get_snapshot()
+
+    with pytest.raises(ProtectWriteUnconfirmed, match="not applied"):
+        await client.async_update_device(
+            sensor["id"], {"ledSettings": {"activityFeedback": False}}
+        )
+    assert client.snapshot.devices[0].raw["ledSettings"] == {
+        "isEnabled": True,
+        "activityFeedback": True,
+    }
+
+
 @pytest.mark.parametrize("model", ["sensor", "event"])
 async def test_push_during_bootstrap_never_rolls_back_confirmed_state(
     model, load_fixture

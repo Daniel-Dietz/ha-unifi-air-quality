@@ -117,6 +117,39 @@ class AirQualitySwitch(UnifiAirQualityEntity, SwitchEntity):
         super().__init__(coordinator, device_id, description.key)
         self.entity_description = description
 
+    def _activity_feedback_block_reason(self) -> str | None:
+        """Return a write restriction only for the activity-feedback control."""
+        if self.entity_description.key != "activity_feedback":
+            return None
+
+        device = self.device
+        # Issue #52: three UP-AirQuality sensors on this exact version pair
+        # returned the old flag after an accepted write. This is a compatibility
+        # restriction, not a claim that the hardware can never support feedback.
+        if (
+            device is not None
+            and device.firmware_version == "1.0.19"
+            and self.coordinator.data.protect_version == "7.4.114"
+        ):
+            return (
+                "Activity feedback writes are not confirmed by Protect 7.4.114 "
+                "with UP-AirQuality firmware 1.0.19 (issue #52). "
+                "Use the separate status light or LED ring controls instead."
+            )
+        if not isinstance(self.raw_value(self.entity_description.path), bool):
+            return "Protect does not report a boolean activity feedback setting"
+        return None
+
+    @property
+    def available(self) -> bool:
+        """Keep the entity identity but do not offer a known failing control."""
+        return super().available and self._activity_feedback_block_reason() is None
+
+    def _require_activity_feedback_write(self) -> None:
+        """Also reject direct service calls instead of sending a known bad write."""
+        if reason := self._activity_feedback_block_reason():
+            raise HomeAssistantError(reason)
+
     @property
     def is_on(self) -> bool | None:
         """Read the confirmed flag; alarm switches also require a set threshold.
@@ -136,6 +169,7 @@ class AirQualitySwitch(UnifiAirQualityEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: object) -> None:
         """Enable the setting, refusing an alarm with neither threshold set."""
+        self._require_activity_feedback_write()
         if self.entity_description.is_alarm:
             settings_path = self.entity_description.path[:-1]
             low = self.raw_value((*settings_path, "lowThreshold"))
@@ -151,6 +185,7 @@ class AirQualitySwitch(UnifiAirQualityEntity, SwitchEntity):
 
         Vape keeps its high threshold; ordinary boolean settings only write False.
         """
+        self._require_activity_feedback_write()
         if self.entity_description.is_alarm:
             settings_path = self.entity_description.path[:-1]
             if settings_path[-1] == "vapeSettings":
