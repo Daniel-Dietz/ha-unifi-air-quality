@@ -108,7 +108,7 @@ if the repository is not listed.
 ### Option 3: Download and copy the integration
 
 Use this option for a fixed, reproducible installation package. HACS and a
-GitHub account are not required. Keep the ZIP with its original filename for
+GitHub account are not required. Keep the ZIP, checksum, release tag and commit for
 recovery and support.
 
 First, make sure you can copy folders into Home Assistant:
@@ -120,25 +120,26 @@ First, make sure you can copy folders into Home Assistant:
   using your host's file manager. Home Assistant apps are not available with
   Container.
 
-1. **[Download the installation ZIP](https://github.com/Daniel-Dietz/ha-unifi-air-quality/archive/refs/tags/v0.6.3.zip)** and extract it.
-   Keep the ZIP with its original filename alongside your backup.
+1. **[Download the installation ZIP](https://github.com/Daniel-Dietz/ha-unifi-air-quality/releases/download/v0.6.3/unifi_air_quality.zip)**.
+   Keep the ZIP and its matching `unifi_air_quality.zip.sha256` release asset
+   alongside your backup. Verify with `sha256sum -c unifi_air_quality.zip.sha256`
+   in the download directory before extracting.
 2. Open your **Home Assistant configuration directory**, the folder containing
    `configuration.yaml`. On Home Assistant OS this is normally `/config`.
    With Home Assistant Container, use the host folder mounted at `/config`.
    If unsure, check **Settings → System → Repairs → ⋮ → System information →
    Configuration directory**.
 3. Create a folder named `custom_components` there if it does not already exist.
-4. In the extracted ZIP, open `custom_components`. Copy its entire
-   **`unifi_air_quality` folder**, including all subfolders, into Home Assistant's
-   `custom_components` folder.
+4. Create `custom_components/unifi_air_quality` if needed. Extract the
+   archive directly into that folder, including its subfolders.
 5. Check that the resulting file is:
 
    ```text
    /config/custom_components/unifi_air_quality/manifest.json
    ```
 
-   The ZIP's outer `ha-unifi-air-quality-…` folder must not sit between
-   `custom_components` and `unifi_air_quality`.
+   The installation ZIP has `manifest.json` at its root. Do not add a
+   repository wrapper directory.
 6. Restart Home Assistant: **Settings → System → power menu → Restart
    Home Assistant → Restart**.
 7. Continue with [Connect Home Assistant to Protect](#connect-home-assistant-to-protect).

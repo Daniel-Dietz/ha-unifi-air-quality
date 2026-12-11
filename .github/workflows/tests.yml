@@ -24,8 +24,10 @@ jobs:
       - run: .venv/bin/python dev/verify_json_runtime.py
       - run: .venv/bin/ruff check .
       - run: .venv/bin/python dev/run_tests.py
-      - name: Exercise package upgrade and rollback in disposable HA
-        run: .venv/bin/python dev/run_migration_smoke.py
+      - name: Build exact installation asset
+        run: .venv/bin/python dev/build_release_zip.py "$GITHUB_SHA" "$RUNNER_TEMP/airquality-release"
+      - name: Exercise release ZIP upgrade and rollback in disposable HA
+        run: .venv/bin/python dev/run_migration_smoke.py --release-zip "$RUNNER_TEMP/airquality-release/unifi_air_quality.zip"
 
   # This is the existing protected check. It still runs the exact older HA
   # release, with the original JSON library actually removed. Failure of the
@@ -52,8 +54,10 @@ jobs:
       - run: .venv/bin/python dev/verify_json_runtime.py
       - run: .venv/bin/ruff check .
       - run: .venv/bin/python dev/run_tests.py
-      - name: Exercise package upgrade and rollback in disposable HA
-        run: .venv/bin/python dev/run_migration_smoke.py
+      - name: Build exact installation asset
+        run: .venv/bin/python dev/build_release_zip.py "$GITHUB_SHA" "$RUNNER_TEMP/airquality-release"
+      - name: Exercise release ZIP upgrade and rollback in disposable HA
+        run: .venv/bin/python dev/run_migration_smoke.py --release-zip "$RUNNER_TEMP/airquality-release/unifi_air_quality.zip"
       - name: Verify development binds only loopback
         run: |
           docker compose -f dev/compose.yaml config --format json > /tmp/compose.json

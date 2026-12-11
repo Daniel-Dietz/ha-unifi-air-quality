@@ -85,3 +85,24 @@ def test_release_publisher_runs_only_on_main_with_scoped_write_permission():
     assert publish["permissions"] == {"contents": "write", "checks": "read"}
     assert "refs/heads/main" in publish["if"]
     assert "Daniel-Dietz/ha-unifi-air-quality" in publish["if"]
+
+
+def test_release_package_is_built_validated_and_published_as_assets():
+    """Test the archive in both jobs and verify draft and published downloads."""
+    hacs = json.loads((ROOT / "hacs.json").read_text())
+    assert hacs["zip_release"] is True
+    assert hacs["filename"] == "unifi_air_quality.zip"
+    assert hacs["hide_default_branch"] is True
+    workflows = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())
+    for job in ("tests-current", "tests"):
+        commands = "\n".join(
+            step.get("run", "") for step in workflows["jobs"][job]["steps"]
+        )
+        assert "dev/build_release_zip.py" in commands
+        assert "dev/run_migration_smoke.py --release-zip" in commands
+    release = (ROOT / ".github/workflows/release.yml").read_text()
+    assert release.index("dev/build_release_zip.py") < release.index(
+        "gh release create"
+    )
+    assert release.index("--draft --asset-dir") < release.index("gh release edit")
+    assert release.count('--asset-dir "$assets"') >= 3

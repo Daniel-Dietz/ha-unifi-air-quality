@@ -18,8 +18,9 @@ A version number alone does not identify a commit. Record the `v0.6.3` tag,
 its complete 40-character release commit SHA and the Home Assistant version
 in installation notes. The component's `manifest.json` identifies this fork
 and reports `0.6.3`. The ZIP linked from the README uses the version tag;
-keep the original ZIP and release SHA for recovery. The archive filename
-identifies the tag, not its commit. The optional `BUILD_COMMIT` marker below
+keep the original ZIP, its SHA-256 sidecar, the version tag and release SHA
+for recovery. The component-only asset filename is the same across versions;
+its digest and the published release identify the exact build. The optional `BUILD_COMMIT` marker below
 holds the same public commit ID for staged deployments without credentials.
 
 Version `v0.6.3` is published from the accepted main commit by a restricted
@@ -163,7 +164,8 @@ fork, plus the immutable previous fork release tag `v0.6.2`, asserting the loade
 module path and manifest version. In the documented
 HA 2026.12.2 environment (and the transitional 2026.10.4 environment), each
 phase runs a separate process with exactly one
-package:
+package. Candidate phases install the deterministic component-only release ZIP
+and validate its SHA-256 sidecar and each member against the committed tree.
 
 | Phase | Verified result |
 | --- | --- |

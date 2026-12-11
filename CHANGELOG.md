@@ -2,6 +2,10 @@
 
 ## 0.6.3 — In-place account changes and upstream device identity
 
+- Integrate upstream PR #15: publish the reproducible component-only
+  installation ZIP with its SHA-256 record, countable asset downloads, and
+  verified installation/migration tests. Verify uploaded assets before
+  publishing the immutable release and verify the actual downloads afterward.
 - Require Home Assistant 2026.12.2 or newer following the upstream JSON
   security update. Test and audit with the original orjson distribution
   removed and the maintained meteorjson compatibility replacement verified.

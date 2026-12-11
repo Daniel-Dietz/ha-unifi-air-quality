@@ -35,7 +35,11 @@ uv sync --python python3.14 --extra test
 ```
 
 The test settings in [pyproject.toml](pyproject.toml) enable branch coverage and
-require at least 98% coverage for the full suite. The migration runner also needs
+require at least 98% coverage for the full suite. The migration runner builds
+the component-only ZIP from the exact committed tree (not uncommitted changes), verifies its checksum and contents, and uses
+it for all candidate installation phases. To test a prebuilt artifact, pass
+`--release-zip /path/to/unifi_air_quality.zip` with its matching checksum.
+The migration runner also needs
 the recorded upstream commit and previous fork tag in the local Git history.
 Run the suite in disposable environments without live storage or credentials.
 

@@ -114,6 +114,8 @@ jobs:
           else:
               raise SystemExit("Timed out waiting for required validation")
           PY
+      - name: Build exact validated installation asset
+        run: python dev/build_release_zip.py "$GITHUB_SHA" "$RUNNER_TEMP/airquality-release"
       - name: Publish new tag and GitHub Release without retargeting
         env:
           GH_TOKEN: ${{ github.token }}
@@ -121,10 +123,13 @@ jobs:
         run: |
           set -euo pipefail
           tag="$RELEASE_TAG"
+          assets="$RUNNER_TEMP/airquality-release"
+          test "$(gh api "/repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          (cd "$assets"; sha256sum --check unifi_air_quality.zip.sha256)
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             actual="$(gh api "/repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)"
             test "$actual" = "$GITHUB_SHA" || { echo "Existing tag points elsewhere"; exit 1; }
-            python dev/verify_release.py "$GITHUB_REPOSITORY" "$tag" "$GITHUB_SHA"
+            python dev/verify_release.py "$GITHUB_REPOSITORY" "$tag" "$GITHUB_SHA" --asset-dir "$assets"
             echo "Release already published and verified at this commit"
             exit 0
           fi
@@ -132,8 +137,13 @@ jobs:
             echo "Tag already exists without a release; refusing to replace it"
             exit 1
           fi
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
+          gh release create "$tag" "$assets/unifi_air_quality.zip" \
+            "$assets/unifi_air_quality.zip.sha256" --draft --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "$tag" \
-            --notes-file "$RUNNER_TEMP/release-notes.md" --latest
-          python dev/verify_release.py "$GITHUB_REPOSITORY" "$tag" "$GITHUB_SHA"
+            --notes-file "$RUNNER_TEMP/release-notes.md"
+          python dev/verify_release.py "$GITHUB_REPOSITORY" "$tag" "$GITHUB_SHA" \
+            --draft --asset-dir "$assets"
+          test "$(gh api "/repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          python dev/verify_release.py "$GITHUB_REPOSITORY" "$tag" "$GITHUB_SHA" --asset-dir "$assets"
           echo "Published and verified $tag at $GITHUB_SHA"

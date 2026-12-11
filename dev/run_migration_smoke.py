@@ -6,7 +6,8 @@ it defaults to the pinned UPSTREAM_COMMIT. The worker checks the expected
 0.5.4/0.6.2/0.6.3 manifests, so this is not a migration test for arbitrary versions.
 
 All Protect data is synthetic. Seven phases start separate Python processes with
-exactly one component directory. The fresh-fork phase has its own HA storage;
+exactly one component directory. Candidate phases install the verified release
+ZIP. The fresh-fork phase has its own HA storage;
 upstream install, fork upgrade and rollback share serialized config/device/
 entity storage. The previous-fork sequence has separate synthetic storage.
 The checkout, real HA configurations and consoles are untouched.
@@ -24,6 +25,15 @@ import sys
 import tarfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+from build_release_zip import (
+    ASSET,
+    CHECKSUM,
+    build_release_zip,
+    checksum_text,
+    component_files,
+    install_release_zip,
+)
 
 # Public immutable upstream commit, verified against trusted Git ancestry.
 UPSTREAM_COMMIT = "f4692adaffc2310974efd42a2b3856a156396a8a"  # pragma: allowlist secret
@@ -52,6 +62,9 @@ def main() -> int:
     """Run isolated package phases and compare their persisted identities."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--upstream", default=UPSTREAM_COMMIT)
+    parser.add_argument(
+        "--release-zip", type=Path, help="Prebuilt ZIP for the exact checkout commit"
+    )
     args = parser.parse_args()
     repository = Path(__file__).resolve().parents[1]
     executable = shutil.which("git")
@@ -80,6 +93,16 @@ def main() -> int:
     )
     with TemporaryDirectory(prefix="protect-migration-") as temporary:
         directory = Path(temporary)
+        commit, files = component_files(repository, "HEAD")
+        release_zip = args.release_zip or build_release_zip(
+            repository, commit, directory / "release"
+        )
+        if release_zip.name != ASSET or (
+            release_zip.with_name(CHECKSUM).read_text(encoding="ascii")
+            != checksum_text(release_zip)
+        ):
+            raise ValueError("Release ZIP checksum mismatch")
+        print(f"Testing release ZIP for {commit}")
         component = directory / "custom_components/unifi_air_quality"
         shutil.copyfile(
             repository / "tests/_migration_worker.py", directory / "test_migration.py"
@@ -118,9 +141,7 @@ def main() -> int:
                 with tarfile.open(fileobj=io.BytesIO(previous_archive)) as package:
                     package.extractall(directory, filter="data")
             else:
-                shutil.copytree(
-                    repository / "custom_components/unifi_air_quality", component
-                )
+                install_release_zip(release_zip, files, component)
             if phase == "fresh_fork":
                 state_name = "fresh_state.json"
             elif phase.startswith("previous_fork"):
