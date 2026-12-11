@@ -171,11 +171,11 @@ and validate its SHA-256 sidecar and each member against the committed tree.
 | --- | --- |
 | Fresh fork install | The fixture's 70 entities register on seven platforms, including five disabled NOx entities |
 | Upstream install | One console entry and customized entity/device registry stored |
-| Upgrade to fork | Entry/console/entity IDs, integration/entity options, user names and disabled state unchanged |
-| Rollback to upstream | The same stored identities and customizations remain unchanged |
+| Upgrade to fork | All IDs, options and user names preserved; only the retired activity-feedback switch is disabled |
+| Rollback to upstream | Stored identities and customizations remain; the retired switch stays disabled |
 | Previous fork install (v0.6.2) | Separate synthetic store with the same 71 entities and registry customizations |
-| Upgrade from v0.6.2 | All persisted identities and options preserved |
-| Rollback to v0.6.2 | All persisted identities and options preserved |
+| Upgrade from v0.6.2 | All persisted identities and options preserved; only the retired activity-feedback switch is disabled |
+| Rollback to v0.6.2 | All persisted identities and options preserved; the retired switch stays disabled |
 
 The harness serializes HA config-entry, entity-registry and device-registry
 stores between processes. It uses synthetic Protect data and a mocked Protect
