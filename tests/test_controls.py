@@ -7,9 +7,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.unifi_air_quality.api import ProtectWriteUnconfirmed, _deep_merge
+from custom_components.unifi_air_quality.api import _deep_merge
 from custom_components.unifi_air_quality.const import DOMAIN
 from custom_components.unifi_air_quality.entity import nested_update, nested_value
 from custom_components.unifi_air_quality.models import AirQualityDevice, ProtectSnapshot
@@ -114,7 +115,7 @@ async def test_platforms_add_all_controls(hass) -> None:
     await async_setup_times(hass, entry, lambda entities: times.extend(entities))
 
     assert len(numbers) == len(NUMBER_DESCRIPTIONS) == 26
-    assert len(switches) == len(SWITCH_DESCRIPTIONS) + 1 == 17
+    assert len(switches) == len(SWITCH_DESCRIPTIONS) + 1 == 16
     assert len(selects) == 1
     assert len(times) == len(TIME_DESCRIPTIONS) == 2
 
@@ -157,142 +158,149 @@ async def test_switch_reads_and_writes() -> None:
     assert entity.is_on is None
 
 
-@pytest.mark.parametrize("reported", [True, False])
-async def test_activity_feedback_known_incompatible_pair(reported) -> None:
-    """Issue #52: keep the identity and reported flag, but never send writes."""
-    device = replace(_device(), firmware_version="1.0.19")
-    device.raw["ledSettings"]["activityFeedback"] = reported
-    coordinator = _coordinator(device)
-    coordinator.data = replace(coordinator.data, protect_version="7.4.114")
-    coordinator.client.is_device_fresh.return_value = True
-    entity = AirQualitySwitch(
-        coordinator, device.id, _description(SWITCH_DESCRIPTIONS, "activity_feedback")
-    )
-    assert entity.unique_id == "device-id_activity_feedback"
-    assert entity.is_on is reported
-    assert not entity.available
-    for action in (entity.async_turn_off, entity.async_turn_on):
-        with pytest.raises(HomeAssistantError, match=r"issue #52"):
-            await action()
-    coordinator.client.async_update_device.assert_not_awaited()
-
-
 @pytest.mark.parametrize(
-    ("protect_version", "firmware_version"),
-    [("7.4.113", "1.0.19"), ("7.4.114", "1.0.20"), (None, None)],
+    ("protect_version", "firmware", "flag"),
+    [
+        ("7.4.114", "1.0.19", True),
+        ("7.4.114", "1.0.19", False),
+        ("7.4.115", "1.0.20", True),
+        (None, None, None),
+        ("6.2", "1.0.16", "invalid"),
+    ],
 )
-async def test_activity_feedback_other_pairs_keep_verified_writes(
-    protect_version, firmware_version
+async def test_activity_feedback_not_exposed_on_any_version(
+    hass, protect_version, firmware, flag
 ) -> None:
-    """Do not infer a permanent hardware restriction from one version pair."""
-    device = replace(_device(), firmware_version=firmware_version)
-    coordinator = _coordinator(device)
-    coordinator.data = replace(coordinator.data, protect_version=protect_version)
-    coordinator.client.is_device_fresh.return_value = True
-    entity = AirQualitySwitch(
-        coordinator, device.id, _description(SWITCH_DESCRIPTIONS, "activity_feedback")
-    )
-    assert entity.available
-    await entity.async_turn_on()
-    coordinator.client.async_update_device.assert_awaited_once_with(
-        device.id, {"ledSettings": {"activityFeedback": True}}
-    )
-    # A rejected/unconfirmed write on another version still propagates an error.
-    coordinator.client.async_update_device.side_effect = ProtectWriteUnconfirmed(
-        "Not applied"
-    )
-    with pytest.raises(HomeAssistantError, match="Not applied"):
-        await entity.async_turn_off()
-    assert entity.is_on is False
-    coordinator.client.async_update_device.assert_awaited_with(
-        device.id, {"ledSettings": {"activityFeedback": False}}
-    )
-
-
-@pytest.mark.parametrize("value", [None, "true", 1])
-async def test_activity_feedback_missing_or_nonboolean(value) -> None:
-    """A missing or invalid generic flag cannot establish a writable control."""
-    device = _device()
-    if value is None:
+    """A generic private-API flag does not establish a UP-AirQuality control."""
+    device = replace(_device(), firmware_version=firmware)
+    if flag is None:
         del device.raw["ledSettings"]["activityFeedback"]
     else:
-        device.raw["ledSettings"]["activityFeedback"] = value
+        device.raw["ledSettings"]["activityFeedback"] = flag
     coordinator = _coordinator(device)
-    coordinator.client.is_device_fresh.return_value = True
-    entity = AirQualitySwitch(
-        coordinator, device.id, _description(SWITCH_DESCRIPTIONS, "activity_feedback")
+    coordinator.data = replace(coordinator.data, protect_version=protect_version)
+    entry = SimpleNamespace(
+        runtime_data=SimpleNamespace(coordinator=coordinator),
+        entry_id="test-entry",
+        async_on_unload=MagicMock(),
     )
-    assert entity.is_on is None
-    assert not entity.available
-    for action in (entity.async_turn_on, entity.async_turn_off):
-        with pytest.raises(HomeAssistantError, match="boolean activity feedback"):
-            await action()
+    switches = []
+    await async_setup_switches(hass, entry, switches.extend)
+    assert len(switches) == 16
+    assert {item.unique_id for item in switches} == {
+        *(f"device-id_{desc.key}" for desc in SWITCH_DESCRIPTIONS),
+        "device-id_ring_led",
+    }
+    assert not any(item.unique_id.endswith("_activity_feedback") for item in switches)
     coordinator.client.async_update_device.assert_not_awaited()
 
 
-async def test_activity_feedback_rechecks_versions_without_recreating_entity() -> None:
-    """An updated version can restore the same entity after a verified inventory."""
-    device = replace(_device(), firmware_version="1.0.19")
-    coordinator = _coordinator(device)
-    coordinator.data = replace(coordinator.data, protect_version="7.4.114")
-    coordinator.client.is_device_fresh.return_value = True
-    entity = AirQualitySwitch(
-        coordinator, device.id, _description(SWITCH_DESCRIPTIONS, "activity_feedback")
-    )
-    original_id = entity.unique_id
-    assert not entity.available
-    coordinator.data = replace(
-        coordinator.data, devices=(replace(device, firmware_version="1.0.20"),)
-    )
-    assert entity.available and entity.unique_id == original_id
-    await entity.async_turn_on()
-    coordinator.client.async_update_device.assert_awaited_once_with(
-        device.id, {"ledSettings": {"activityFeedback": True}}
-    )
-    coordinator.data = replace(coordinator.data, devices=())
-    assert not entity.available
+async def test_activity_feedback_retirement_preserves_registry_and_scope(hass) -> None:
+    """Disable only exact legacy switches, including a retained offline device."""
+    from .ha_test_helpers import MockConfigEntry
 
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    coordinator = _coordinator(_device())
+    entry.runtime_data = SimpleNamespace(coordinator=coordinator)
+    other = MockConfigEntry(domain=DOMAIN)
+    other.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "offline-id")},
+    )
+    devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "user-disabled-id")},
+    )
+    devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={("other_domain", "foreign-id")},
+    )
+    registry = er.async_get(hass)
+    legacy = registry.async_get_or_create(
+        "switch",
+        DOMAIN,
+        "device-id_activity_feedback",
+        config_entry=entry,
+        suggested_object_id="my_old_activity",
+    )
+    legacy = registry.async_update_entity(legacy.entity_id, name="Custom legacy")
+    offline = registry.async_get_or_create(
+        "switch",
+        DOMAIN,
+        "offline-id_activity_feedback",
+        config_entry=entry,
+    )
+    user_disabled = registry.async_get_or_create(
+        "switch",
+        DOMAIN,
+        "user-disabled-id_activity_feedback",
+        config_entry=entry,
+        disabled_by=er.RegistryEntryDisabler.USER,
+    )
+    untouched = [
+        registry.async_get_or_create(
+            "switch",
+            DOMAIN,
+            "device-id_status_light",
+            config_entry=entry,
+        ),
+        registry.async_get_or_create(
+            "switch",
+            DOMAIN,
+            "other-id_activity_feedback",
+            config_entry=other,
+        ),
+        registry.async_get_or_create(
+            "switch",
+            DOMAIN,
+            "foreign-id_activity_feedback",
+            config_entry=entry,
+        ),
+        registry.async_get_or_create(
+            "switch",
+            DOMAIN,
+            "unrelated_activity_feedback",
+            config_entry=entry,
+        ),
+        registry.async_get_or_create(
+            "number",
+            DOMAIN,
+            "device-id_activity_feedback",
+            config_entry=entry,
+        ),
+        registry.async_get_or_create(
+            "switch",
+            "other_platform",
+            "device-id_activity_feedback",
+            config_entry=entry,
+        ),
+    ]
 
-async def test_activity_feedback_restriction_isolated_from_other_controls() -> None:
-    """The affected versions still support the other LED and alarm controls."""
-    device = replace(_device(), firmware_version="1.0.19")
-    coordinator = _coordinator(device)
-    coordinator.data = replace(coordinator.data, protect_version="7.4.114")
-    coordinator.client.is_device_fresh.return_value = True
-    for key in ("status_light", "night_mode", "vape_detection", "co2_alerts"):
-        description = _description(SWITCH_DESCRIPTIONS, key)
-        entity = AirQualitySwitch(coordinator, device.id, description)
-        assert entity.available
-        await entity.async_turn_on()
-        coordinator.client.async_update_device.assert_awaited_with(
-            device.id, nested_update(description.path, True)
+    for _ in range(2):
+        switches = []
+        await async_setup_switches(hass, entry, switches.extend)
+        assert not any(
+            item.unique_id.endswith("_activity_feedback") for item in switches
         )
-    alarm = AirQualitySwitch(
-        coordinator, device.id, _description(SWITCH_DESCRIPTIONS, "co2_alerts")
-    )
-    await alarm.async_turn_off()
-    coordinator.client.async_update_device.assert_awaited_with(
-        device.id,
-        {
-            "airQualitySettings": {
-                "co2Settings": {
-                    "isEnabled": False,
-                    "lowThreshold": None,
-                    "highThreshold": None,
-                }
-            }
-        },
-    )
-    ring = RingLedSwitch(coordinator, device.id)
-    assert ring.available
-    await ring.async_turn_off()
-    coordinator.client.async_update_device.assert_awaited_with(
-        device.id, {"airQualitySettings": {"ringLedBrightness": 0}}
-    )
-    await ring.async_turn_on()
-    coordinator.client.async_update_device.assert_awaited_with(
-        device.id, {"airQualitySettings": {"ringLedBrightness": 80}}
-    )
+        for old in (legacy, offline):
+            current = registry.async_get(old.entity_id)
+            assert current.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+            assert current.entity_id == old.entity_id
+            assert current.unique_id == old.unique_id
+            assert current.id == old.id
+            assert current.config_entry_id == old.config_entry_id
+            assert current.device_id == old.device_id
+            assert current.name == old.name
+            assert current.original_name == old.original_name
+            assert current.options == old.options
+            assert current.hidden_by == old.hidden_by
+        assert registry.async_get(user_disabled.entity_id) == user_disabled
+        for old in untouched:
+            assert registry.async_get(old.entity_id) == old
+    coordinator.client.async_update_device.assert_not_awaited()
 
 
 async def test_alarm_state_follows_thresholds() -> None:

@@ -824,7 +824,7 @@ async def test_dynamic_devices_all_platforms_preserve_names_and_unload(
     await hass.async_block_till_done()
     registry = er.async_get(hass)
     original = er.async_entries_for_config_entry(registry, entry.entry_id)
-    assert len(original) == 71
+    assert len(original) == 70
     coordinator = entry.runtime_data.coordinator
     added = deepcopy(payload)
     added["sensors"].append(
@@ -837,7 +837,7 @@ async def test_dynamic_devices_all_platforms_preserve_names_and_unload(
     client._notify_update()
     await hass.async_block_till_done()
     entities = er.async_entries_for_config_entry(registry, entry.entry_id)
-    assert len(entities) == 142
+    assert len(entities) == 140
     assert {e.domain for e in entities if e.unique_id.startswith("second_")} == {
         "sensor",
         "binary_sensor",
@@ -861,7 +861,7 @@ async def test_dynamic_devices_all_platforms_preserve_names_and_unload(
     await client.async_get_snapshot()
     client._notify_update()
     await hass.async_block_till_done()
-    assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 142
+    assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 140
     assert registry.async_get(target.entity_id).name == "My custom sensor"
     # A live add/remove follows the same discovery path as the bootstrap refresh.
     push(
@@ -871,10 +871,10 @@ async def test_dynamic_devices_all_platforms_preserve_names_and_unload(
         id="third",
     )
     await hass.async_block_till_done()
-    assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 213
+    assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 210
     push(client, {}, operation="remove", id="third")
     await hass.async_block_till_done()
-    assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 213
+    assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 210
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert client._ws_task is None

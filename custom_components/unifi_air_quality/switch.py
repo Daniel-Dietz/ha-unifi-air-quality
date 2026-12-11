@@ -8,9 +8,12 @@ from homeassistant.components.switch import SwitchEntity, SwitchEntityDescriptio
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import UnifiAirQualityConfigEntry
+from .const import DOMAIN
 from .coordinator import UnifiAirQualityCoordinator
 from .entity import UnifiAirQualityEntity, async_setup_dynamic_entities
 
@@ -47,13 +50,6 @@ SWITCH_DESCRIPTIONS: tuple[AirQualitySwitchDescription, ...] = (
         path=("ledSettings", "isEnabled"),
     ),
     AirQualitySwitchDescription(
-        key="activity_feedback",
-        translation_key="activity_feedback",
-        icon="mdi:led-outline",
-        entity_category=EntityCategory.CONFIG,
-        path=("ledSettings", "activityFeedback"),
-    ),
-    AirQualitySwitchDescription(
         key="night_mode",
         translation_key="night_mode",
         icon="mdi:weather-night",
@@ -87,8 +83,37 @@ async def async_setup_entry(
     entry: UnifiAirQualityConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Discover boolean settings and the brightness-backed ring LED switch."""
+    """Discover supported controls and retire the unverified legacy switch.
+
+    Protect exposes a generic activityFeedback flag, but UP-AirQuality has no
+    documented activity indicator and the tested writes did not persist (#52).
+    Do not create the switch, including on other firmware versions, without
+    positive model-specific evidence. Preserve existing registry identities
+    and user customizations; disable only this entry's exact legacy switches.
+    """
     coordinator = entry.runtime_data.coordinator
+    registry = er.async_get(hass)
+    device_ids = {device.id for device in coordinator.data.devices}
+    device_ids.update(
+        identifier
+        for device in dr.async_entries_for_config_entry(
+            dr.async_get(hass), entry.entry_id
+        )
+        for domain, identifier in device.identifiers
+        if domain == DOMAIN
+    )
+    retired_ids = {f"{device_id}_activity_feedback" for device_id in device_ids}
+    for registered in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if (
+            registered.domain == "switch"
+            and registered.platform == DOMAIN
+            and registered.unique_id in retired_ids
+            and registered.disabled_by is None
+        ):
+            registry.async_update_entity(
+                registered.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION
+            )
+
     async_setup_dynamic_entities(
         entry,
         async_add_entities,
@@ -117,39 +142,6 @@ class AirQualitySwitch(UnifiAirQualityEntity, SwitchEntity):
         super().__init__(coordinator, device_id, description.key)
         self.entity_description = description
 
-    def _activity_feedback_block_reason(self) -> str | None:
-        """Return a write restriction only for the activity-feedback control."""
-        if self.entity_description.key != "activity_feedback":
-            return None
-
-        device = self.device
-        # Issue #52: three UP-AirQuality sensors on this exact version pair
-        # returned the old flag after an accepted write. This is a compatibility
-        # restriction, not a claim that the hardware can never support feedback.
-        if (
-            device is not None
-            and device.firmware_version == "1.0.19"
-            and self.coordinator.data.protect_version == "7.4.114"
-        ):
-            return (
-                "Activity feedback writes are not confirmed by Protect 7.4.114 "
-                "with UP-AirQuality firmware 1.0.19 (issue #52). "
-                "Use the separate status light or LED ring controls instead."
-            )
-        if not isinstance(self.raw_value(self.entity_description.path), bool):
-            return "Protect does not report a boolean activity feedback setting"
-        return None
-
-    @property
-    def available(self) -> bool:
-        """Keep the entity identity but do not offer a known failing control."""
-        return super().available and self._activity_feedback_block_reason() is None
-
-    def _require_activity_feedback_write(self) -> None:
-        """Also reject direct service calls instead of sending a known bad write."""
-        if reason := self._activity_feedback_block_reason():
-            raise HomeAssistantError(reason)
-
     @property
     def is_on(self) -> bool | None:
         """Read the confirmed flag; alarm switches also require a set threshold.
@@ -169,7 +161,6 @@ class AirQualitySwitch(UnifiAirQualityEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: object) -> None:
         """Enable the setting, refusing an alarm with neither threshold set."""
-        self._require_activity_feedback_write()
         if self.entity_description.is_alarm:
             settings_path = self.entity_description.path[:-1]
             low = self.raw_value((*settings_path, "lowThreshold"))
@@ -185,7 +176,6 @@ class AirQualitySwitch(UnifiAirQualityEntity, SwitchEntity):
 
         Vape keeps its high threshold; ordinary boolean settings only write False.
         """
-        self._require_activity_feedback_write()
         if self.entity_description.is_alarm:
             settings_path = self.entity_description.path[:-1]
             if settings_path[-1] == "vapeSettings":

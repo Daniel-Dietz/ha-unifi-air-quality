@@ -140,10 +140,30 @@ async def test_package_install_upgrade_rollback(hass, hass_storage):
         await hass.async_block_till_done()
         registry = er.async_get(hass)
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
-        assert len(entities) == 71
-        assert len({entity.entity_id for entity in entities}) == 71
+        # Fresh candidates no longer create the unsupported switch; upgrading
+        # retains the old registration with its identity and customizations.
+        expected_count = 70 if PHASE == "fresh_fork" else 71
+        assert len(entities) == expected_count
+        assert len({entity.entity_id for entity in entities}) == expected_count
+        legacy = next(
+            (
+                item
+                for item in entities
+                if item.unique_id.endswith("_activity_feedback")
+            ),
+            None,
+        )
+        if PHASE == "fresh_fork":
+            assert legacy is None
+        else:
+            assert legacy is not None
+            if PHASE in ("fork_upgrade", "previous_fork_upgrade"):
+                assert legacy.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+                assert hass.states.get(legacy.entity_id) is None
         if previous is None:
             hass.config_entries.async_update_entry(entry, title="Named Protect console")
+            if legacy is not None:
+                registry.async_update_entity(legacy.entity_id, name="Legacy activity")
             co2 = next(item for item in entities if item.unique_id.endswith("_co2"))
             registry.async_update_entity(co2.entity_id, name="Office CO2")
             registry.async_update_entity_options(
@@ -163,7 +183,18 @@ async def test_package_install_upgrade_rollback(hass, hass_storage):
         # JSON normalization matches registry serialization between subprocesses.
         current = json.loads(json.dumps(current))
         if previous is not None:
-            assert current == previous["identities"]
+            expected = previous["identities"]
+            if PHASE in ("fork_upgrade", "previous_fork_upgrade"):
+                # Exactly one intentional compatibility change: disable the
+                # former activity switch without changing any identity/name.
+                old_activity = next(
+                    item
+                    for item in expected["entities"]
+                    if item[1].endswith("_activity_feedback")
+                )
+                assert old_activity[3] is None
+                old_activity[3] = er.RegistryEntryDisabler.INTEGRATION.value
+            assert current == expected
         assert await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
     await hass.async_stop(force=True)
@@ -172,4 +203,4 @@ async def test_package_install_upgrade_rollback(hass, hass_storage):
     assert "core.entity_registry" in hass_storage
     assert "core.device_registry" in hass_storage
     STATE.write_text(json.dumps({"storage": hass_storage, "identities": current}))
-    print(f"{PHASE}: 71 entities, one entry, options and custom names preserved")
+    print(f"{PHASE}: {expected_count} entities, one entry, customizations preserved")

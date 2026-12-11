@@ -235,7 +235,6 @@ console supplies the setting:
 | Setting | What you can change |
 | --- | --- |
 | Status light | On or off |
-| Activity feedback | On/off where writable; unavailable on known incompatible versions |
 | LED ring | On/off, brightness from 0–100%, and whether it displays CO₂ or air quality |
 | Night mode | On/off, brightness from 0–100%, start time and end time in `HH:MM` |
 | Vape detection | On/off and sensitivity from 0–100% |
@@ -244,17 +243,17 @@ console supplies the setting:
 Turning the LED ring off sets its brightness to zero. Turning it on restores
 its remembered brightness, or 100% if no previous value is known.
 
-**Activity feedback compatibility:** The UP-AirQuality reports the generic
-`ledSettings.activityFeedback` flag even when writes are not confirmed. With
-Protect 7.4.114 and sensor firmware 1.0.19, writes to disable the flag were not
-persisted on three sensors ([issue #52](https://github.com/Daniel-Dietz/ha-unifi-air-quality/issues/52)).
-The existing switch is retained with its original identity but is unavailable
-on that exact version pair; direct calls are rejected before sending a write.
-The switch also remains unavailable if Protect does not provide a boolean flag.
-This is not proof of permanent hardware non-support. Other version pairs retain
-verified writes when the flag is present; their support is not guaranteed.
-Status light, ring brightness, night mode and alarm controls are unaffected.
-Use the separate status light and ring LED controls for their respective LEDs.
+**Activity feedback:** This generic private-API sensor flag is not an exposed
+UP-AirQuality control. Ubiquiti documents only a status LED and air-quality
+indicator in the [hardware specifications](https://techspecs.ui.com/unifi/accessories/up-airquality);
+the [Protect 7.4.114 public API](https://developer.ui.com/protect/v7.4.114/openapi.json)
+does not document the flag (nor the working ring control). Writes did not
+persist on three sensors with firmware 1.0.19
+([issue #52](https://github.com/Daniel-Dietz/ha-unifi-air-quality/issues/52)).
+No new activity-feedback switch is created; previously registered switches
+are disabled, not deleted or renamed. Update any automation referring to that
+retired switch. The separate status light and ring LED controls are unaffected.
+This is a supported-control decision, not a claim about all possible future firmware.
 
 Changes are sent to Protect and affect the physical sensor. They require write
 permission on the local account. Home Assistant displays the value confirmed by

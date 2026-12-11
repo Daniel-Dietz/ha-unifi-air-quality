@@ -169,7 +169,7 @@ and validate its SHA-256 sidecar and each member against the committed tree.
 
 | Phase | Verified result |
 | --- | --- |
-| Fresh fork install | The fixture's 71 entities register on seven platforms, including five disabled NOx entities |
+| Fresh fork install | The fixture's 70 entities register on seven platforms, including five disabled NOx entities |
 | Upstream install | One console entry and customized entity/device registry stored |
 | Upgrade to fork | Entry/console/entity IDs, integration/entity options, user names and disabled state unchanged |
 | Rollback to upstream | The same stored identities and customizations remain unchanged |
