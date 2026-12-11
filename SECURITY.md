@@ -8,7 +8,7 @@ vulnerability details. See [GitHub's private reporting guide](https://docs.githu
 unredacted diagnostics.
 
 Security fixes target the latest accepted **tagged release**, starting with
-`v0.6.2`. Unmerged candidates and moving-branch downloads are not supported
+`v0.6.3`. Unmerged candidates and moving-branch downloads are not supported
 builds. Record the release tag and full commit SHA alongside the installed
 manifest version, as described in the
 [install/rollback policy](docs/install-upgrade-rollback.md). Release tags
@@ -19,8 +19,9 @@ be used to expose a console publicly.
 ## Automated checks and dependency ownership
 
 PRs and pushes run Ruff's security (`S`) rules, secret scanning, and a
-`pip-audit` check of the actually resolved **Home Assistant 2026.10.4**/test
-environment. This is the pinned CI baseline and the declared HACS minimum;
+`pip-audit` check of the actually resolved **Home Assistant 2026.12.2**/test
+environment and the transitional HA 2026.10.4 compatibility environment.
+The former is the pinned supported baseline and HACS minimum;
 older 2026.8.x support was withdrawn because its aiohttp, cryptography, PyJWT and
 uv advisories exceeded the scoped current-baseline policy. Upgrade HA rather
 than adding broad exceptions. Each successful audit logs the HA version, number
@@ -41,20 +42,45 @@ checks action and Python pins weekly at 09:00 Europe/Berlin. Review upstream
 changes and all CI results before merging its PRs. Tests, HACS, Hassfest and Security validation workflows retain read-only
 permissions; their checkout does not persist credentials. The separate
 main-branch-only release publisher has scoped `contents: write` and
-`checks: read` permissions to publish a release only after the four required
-checks pass for the same main commit. It refuses to retarget existing tags.
+`checks: read` permissions to publish a release only after the four protected checks and the additional HA 2026.12.2 job
+pass for the same main commit. It refuses to retarget existing tags.
 
 `security-advisories.json` tracks individual accepted upstream advisories by exact
-package version, owner, reason and expiry. It currently records Pillow 12.3.0
-advisories requiring 13.0.0: HA 2026.10.4 pins the affected version. This integration
+package version, owner, reason and expiry. It records the existing, expiring Pillow 12.3.0
+advisories only for the transitional HA 2026.10.4 test environment.
+HA 2026.12.2 resolves Pillow 13.0.0 without that exception. This integration
 never invokes Pillow or decodes images; HA serves the bundled static PNG files.
-Overriding HA's dependency pin would invalidate the supported runtime. The owner
-must move the test baseline to a compatible patched HA release. This acceptance
+The old HA release is no longer a supported production baseline. The owner must
+retire the transitional compatibility check through a separately verified
+ruleset migration before its existing exception expires. This acceptance
 does not assert that the rest of a user's HA installation is unaffected. A new
 advisory, different affected version or finding with an expired acceptance fails
 the gate. An unused exception is not by itself a scanner finding. No entire
 advisory category or package is ignored. Review these exceptions weekly; do not
 extend expiry without a fresh assessment.
+
+### JSON dependency migration (2026-12-11)
+
+HA 2026.12.2 introduces the official meteorjson compatibility shim. The
+published package metadata still requires the affected orjson distribution.
+Following [the security researchers' documented uv removal procedure](https://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/),
+the disposable development/CI environments install the maintained meteorjson
+replacement and exclude the original distribution at resolution time. This
+changes the installed environment, not the vulnerability database, scanner
+or accepted-advisory list. The runtime guard verifies the original distribution
+and native files are absent and both JSON operations resolve to meteorjson.
+The audit rejects any original distribution independently of the advisory feed
+and requires the patched package and shim in its inventory. All other
+dependencies remain subject to the existing audit policy. Both environments
+are tested; the current-version job must pass before the existing required
+compatibility job can pass.
+
+Do not apply this developer-only resolver configuration to a live HA instance.
+Follow the [official HA security update](https://alerts.home-assistant.io/alerts/orjson/)
+for production. The supported manufacturer image's normal import redirection
+does not by itself prove removal of the affected native distribution. Reassess
+the test migration when corrected HA package metadata is available and before
+the temporary meteorjson maintenance period ends on 2027-05-31.
 
 The secret baseline contains reviewed translation labels, workflow option names
 and synthetic test credentials only, with hashed findings marked non-secret.

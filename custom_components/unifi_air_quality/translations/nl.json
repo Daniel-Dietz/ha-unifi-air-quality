@@ -26,11 +26,13 @@
       },
       "reconfigure": {
         "title": "UniFi Protect-verbinding bijwerken",
-        "description": "Valideer het nieuwe adres of certificaat voor dezelfde console. Bestaande apparaten en namen blijven behouden.",
+        "description": "Valideer het nieuwe adres of certificaat voor dezelfde console. Bestaande apparaten en namen blijven behouden. Laat leeg om het wachtwoord voor dezelfde gebruiker te behouden. Voer bij een andere gebruikersnaam het wachtwoord van het nieuwe account in.",
         "data": {
           "host": "Host",
           "port": "Poort",
-          "verify_ssl": "TLS-certificaat verifiëren"
+          "verify_ssl": "TLS-certificaat verifiëren",
+          "username": "Lokale gebruikersnaam",
+          "password": "Wachtwoord"
         },
         "data_description": {
           "host": "Alleen de hostnaam of het IP-adres, zonder https://.",

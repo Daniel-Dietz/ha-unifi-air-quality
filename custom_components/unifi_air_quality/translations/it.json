@@ -26,11 +26,13 @@
       },
       "reconfigure": {
         "title": "Aggiorna la connessione a UniFi Protect",
-        "description": "Convalida il nuovo indirizzo o il certificato della stessa console. I dispositivi e i nomi esistenti verranno mantenuti.",
+        "description": "Convalida il nuovo indirizzo o il certificato della stessa console. I dispositivi e i nomi esistenti verranno mantenuti. Lascia vuoto per mantenere la password dello stesso utente. Se cambi nome utente, inserisci la password del nuovo account.",
         "data": {
           "host": "Host",
           "port": "Porta",
-          "verify_ssl": "Verifica il certificato TLS"
+          "verify_ssl": "Verifica il certificato TLS",
+          "username": "Nome utente locale",
+          "password": "Password"
         },
         "data_description": {
           "host": "Solo nome host o indirizzo IP, senza https://.",

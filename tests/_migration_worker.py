@@ -4,13 +4,14 @@ The runner copies this file to a temporary pytest workspace, supplies synthetic
 fixtures and exactly one component version, and sets MIGRATION_PHASE and
 MIGRATION_STATE. This worker is not an independently runnable repository test.
 The JSON state file carries HA storage and identity comparisons between the
-upstream-install, fork-upgrade and upstream-rollback subprocesses.
+upstream and previous-fork install, upgrade and rollback subprocesses.
 """
 
 from __future__ import annotations
 
 import json
 import os
+from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -24,13 +25,23 @@ from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import label_registry as lr
 from homeassistant.helpers import restore_state as rs
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.plugins import mock_storage
 
 from custom_components.unifi_air_quality.api import snapshot_from_bootstrap
 from custom_components.unifi_air_quality.const import DOMAIN
 
-pytest_plugins = ["pytest_homeassistant_custom_component"]
+if find_spec("pytest_homeassistant") is not None:
+    from pytest_homeassistant.common import MockConfigEntry, mock_storage
+
+    @pytest.fixture
+    def hass_config_dir(hass_tmp_config_dir):
+        """Keep the official helper's config in the disposable test directory."""
+        return hass_tmp_config_dir
+else:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant_custom_component.plugins import mock_storage
+
+    pytest_plugins = ["pytest_homeassistant_custom_component"]
+
 STATE = Path(os.environ["MIGRATION_STATE"])
 PHASE = os.environ["MIGRATION_PHASE"]
 
@@ -97,7 +108,14 @@ async def test_package_install_upgrade_rollback(hass, hass_storage):
     manifest = json.loads(
         Path("custom_components/unifi_air_quality/manifest.json").read_text()
     )
-    assert manifest["version"] == ("0.5.4" if PHASE.startswith("upstream") else "0.6.2")
+    expected_version = (
+        "0.5.4"
+        if PHASE.startswith("upstream")
+        else "0.6.2"
+        if PHASE in ("previous_fork_install", "previous_fork_rollback")
+        else "0.6.3"
+    )
+    assert manifest["version"] == expected_version
     import custom_components.unifi_air_quality.api as loaded_api
 
     assert Path(loaded_api.__file__).is_relative_to(Path.cwd())

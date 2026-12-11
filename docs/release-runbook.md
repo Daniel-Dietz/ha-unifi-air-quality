@@ -41,12 +41,19 @@ not attempted destructive changes. Retain the pinned commit and package for
    review as described in the [maintainer guide](maintainer-ruleset.md).
 3. The [publisher](../.github/workflows/release.yml) runs on manifest changes
    on protected main or manual dispatch from main. A workflow-only change
-   must not trigger a release. The publisher requires all four validations
+   must not trigger a release. The publisher requires all five validations, including the current HA baseline
    on the same current main SHA and refuses existing mismatched or orphaned
    tags. It never modifies a published release or reuses its name.
+   The builder exports only regular component files from that exact commit,
+   with fixed ZIP metadata and a SHA-256 sidecar. The two assets are attached
+   to a draft and their GitHub-reported sizes and digests are verified before
+   publication. The publisher rechecks main before publishing the draft.
+   GitHub counts downloads of the dedicated installation ZIP, including
+   automated verification downloads; the counter is not a unique-user metric.
 4. After creation, or on a same-commit retry, the publisher verifies the
    published release state, exact tag SHA, native immutability and GitHub's
-   signed release attestation. A missing or invalid attestation or
+   signed release attestation, and re-downloads both assets to verify their
+   exact bytes against the build. A missing or invalid attestation or
    `immutable: false` fails the job. This is a post-publication check, not a
    guarantee that a release could not be created with settings disabled.
    Check the admin setting before publication; do not add an admin token to CI.
@@ -58,16 +65,23 @@ Read-only manual verification of a new published release, from an authenticated
 GitHub CLI (substitute the actual version and accepted main commit):
 
 ```bash
-python dev/verify_release.py Daniel-Dietz/ha-unifi-air-quality VERSION_TAG COMMIT_SHA
+python dev/build_release_zip.py COMMIT_SHA /tmp/airquality-release
+python dev/verify_release.py Daniel-Dietz/ha-unifi-air-quality VERSION_TAG COMMIT_SHA --asset-dir /tmp/airquality-release
 ```
 
-The script checks the release and tag via GitHub API and runs
+For v0.6.3 and later use the asset directory as above. The older three-argument
+form is retained for releases published without dedicated assets.
+The script checks the release, tag and asset digests via GitHub API, downloads
+both assets, compares the bytes, and runs
 `gh release verify` with bounded retries for attestation availability.
 It makes no writes. A successful run is evidence for that release only.
 
 ## Failed publication or verification
 
-Keep the release unaccepted if the publisher fails. Inspect the failed step
+Keep the release unaccepted if the publisher fails. A failed draft upload or
+pre-publication verification leaves the draft unpublished; a retry does not
+replace existing assets or automatically publish an unverified draft. Inspect
+its commit and both asset digests before taking any explicit recovery action. Inspect the failed step
 and the actual GitHub state. Correct settings or transient attestation
 availability, then verify again without touching the published tag.
 If a release was already published without native immutability, enabling the

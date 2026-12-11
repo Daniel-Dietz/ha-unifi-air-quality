@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.6.3 — In-place account changes and upstream device identity
+
+- Integrate upstream PR #15: publish the reproducible component-only
+  installation ZIP with its SHA-256 record, countable asset downloads, and
+  verified installation/migration tests. Verify uploaded assets before
+  publishing the immutable release and verify the actual downloads afterward.
+- Require Home Assistant 2026.12.2 or newer following the upstream JSON
+  security update. Test and audit with the original orjson distribution
+  removed and the maintained meteorjson compatibility replacement verified.
+  Retain the protected older-version compatibility job during the transition.
+- Reconfigure an existing console's local username and password without replacing
+  its config entry, device/entity IDs, options or user customizations. Keep the
+  saved password only for an unchanged username; validate the proposed connection
+  and console identity before updating. Never prefill or echo a password.
+- Localize the password-retention guidance and validation error in all 16
+  supported languages.
+- Integrate upstream [#17](https://github.com/mvs90/ha-unifi-air-quality/pull/17),
+  [#19](https://github.com/mvs90/ha-unifi-air-quality/pull/19) and
+  [#20](https://github.com/mvs90/ha-unifi-air-quality/pull/20) (v0.6.3): keep supported numeric measurements
+  available for future textual status enums, restrict discovery and settings
+  writes to UP-AirQuality sensors, retain HTTP-confirmed identity through
+  transient readings, and require fresh pairing/model proof for explicit cleanup.
+- Preserve the fork's v0.6.2 explicit unknown/offline freshness behavior,
+  per-event alarm evidence timestamps, stable release distribution and CI gates.
+- Test account rotation, failed validation, model changes, alarm reconciliation,
+  registry preservation and package upgrade/rollback.
+
 ## 0.6.2 — Isolate unavailable Protect measurements
 
 - Accept Protect's explicit `unknown` measurement status, including null values

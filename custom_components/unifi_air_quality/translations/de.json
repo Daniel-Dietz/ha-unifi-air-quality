@@ -19,11 +19,13 @@
       },
       "reconfigure": {
         "title": "UniFi-Protect-Verbindung anpassen",
-        "description": "Überprüfe die neue Adresse oder das Zertifikat für dieselbe Konsole. Vorhandene Geräte und Namen bleiben erhalten.",
+        "description": "Überprüfe die neue Adresse oder das Zertifikat für dieselbe Konsole. Vorhandene Geräte und Namen bleiben erhalten. Leer lassen, um das aktuelle Passwort für denselben Benutzer beizubehalten. Bei einem Benutzerwechsel das Passwort des neuen Kontos eingeben.",
         "data": {
           "host": "Host",
           "port": "Port",
-          "verify_ssl": "TLS-Zertifikat überprüfen"
+          "verify_ssl": "TLS-Zertifikat überprüfen",
+          "username": "Lokaler Benutzername",
+          "password": "Passwort"
         },
         "data_description": {
           "host": "Nur Hostname oder IP-Adresse, ohne https://.",

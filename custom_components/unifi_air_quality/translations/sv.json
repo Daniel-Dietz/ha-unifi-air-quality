@@ -26,11 +26,13 @@
       },
       "reconfigure": {
         "title": "Uppdatera anslutningen till UniFi Protect",
-        "description": "Validera den nya adressen eller certifikatet för samma konsol. Befintliga enheter och namn behålls.",
+        "description": "Validera den nya adressen eller certifikatet för samma konsol. Befintliga enheter och namn behålls. Lämna tomt för att behålla lösenordet för samma användare. Ange det nya kontots lösenord när användarnamnet ändras.",
         "data": {
           "host": "Värd",
           "port": "Port",
-          "verify_ssl": "Verifiera TLS-certifikat"
+          "verify_ssl": "Verifiera TLS-certifikat",
+          "username": "Lokalt användarnamn",
+          "password": "Lösenord"
         },
         "data_description": {
           "host": "Endast värdnamn eller IP-adress, utan https://.",

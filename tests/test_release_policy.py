@@ -14,12 +14,22 @@ def test_supported_ha_baseline_matches_tests_and_audit():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
     baseline = json.loads((ROOT / "hacs.json").read_text())["homeassistant"]
     workflow = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())
-    matrix = workflow["jobs"]["tests"]["strategy"]["matrix"]["include"]
-    assert [row["homeassistant"] for row in matrix] == [baseline]
+    assert workflow["jobs"]["tests-current"]["name"] == f"Home Assistant {baseline}"
+    assert workflow["jobs"]["tests"]["name"] == "Home Assistant 2026.10.4"
+    assert workflow["jobs"]["tests"]["needs"] == "tests-current"
+    assert workflow["jobs"]["tests"]["if"] == "always()"
+    first = workflow["jobs"]["tests"]["steps"][0]
+    assert first["run"] == 'test "$CURRENT_RESULT" = success'
+    assert first["env"]["CURRENT_RESULT"] == ("${{ needs.tests-current.result }}")
     assert (
         f"homeassistant=={baseline}"
         in project["project"]["optional-dependencies"]["test"]
     )
+    extras = project["project"]["optional-dependencies"]
+    assert "homeassistant==2026.10.4" in extras["legacy-test"]
+    assert "meteorjson[orjson]==3.13.0" in extras["test"]
+    assert "meteorjson[orjson]==3.13.0" in extras["legacy-test"]
+    assert project["tool"]["uv"]["exclude-dependencies"] == ["orjson"]
     compose = yaml.safe_load((ROOT / "dev/compose.yaml").read_text())
     assert compose["services"]["homeassistant"]["image"].endswith(":" + baseline)
 
@@ -31,7 +41,7 @@ def test_fork_versions_are_consistent():
         (ROOT / "custom_components/unifi_air_quality/manifest.json").read_text()
     )
     version = manifest["version"]
-    assert project["project"]["version"] == version == "0.6.2"
+    assert project["project"]["version"] == version == "0.6.3"
     assert f"## {version} " in (ROOT / "CHANGELOG.md").read_text()
 
 
@@ -59,6 +69,10 @@ def test_ruleset_requires_actual_unique_job_contexts():
         15368
     }
     assert len(expected) == 4
+    release = (ROOT / ".github/workflows/release.yml").read_text()
+    for context in expected | {"Home Assistant 2026.12.2"}:
+        assert f'"{context}"' in release
+
 
 def test_release_publisher_runs_only_on_main_with_scoped_write_permission():
     """Publishing is separate from read-only validation and never runs on PRs."""
@@ -71,3 +85,24 @@ def test_release_publisher_runs_only_on_main_with_scoped_write_permission():
     assert publish["permissions"] == {"contents": "write", "checks": "read"}
     assert "refs/heads/main" in publish["if"]
     assert "Daniel-Dietz/ha-unifi-air-quality" in publish["if"]
+
+
+def test_release_package_is_built_validated_and_published_as_assets():
+    """Test the archive in both jobs and verify draft and published downloads."""
+    hacs = json.loads((ROOT / "hacs.json").read_text())
+    assert hacs["zip_release"] is True
+    assert hacs["filename"] == "unifi_air_quality.zip"
+    assert hacs["hide_default_branch"] is True
+    workflows = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())
+    for job in ("tests-current", "tests"):
+        commands = "\n".join(
+            step.get("run", "") for step in workflows["jobs"][job]["steps"]
+        )
+        assert "dev/build_release_zip.py" in commands
+        assert "dev/run_migration_smoke.py --release-zip" in commands
+    release = (ROOT / ".github/workflows/release.yml").read_text()
+    assert release.index("dev/build_release_zip.py") < release.index(
+        "gh release create"
+    )
+    assert release.index("--draft --asset-dir") < release.index("gh release edit")
+    assert release.count('--asset-dir "$assets"') >= 3

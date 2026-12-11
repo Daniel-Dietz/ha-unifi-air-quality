@@ -18,43 +18,55 @@ Do not infer missing protocol fields from one device or firmware version.
 
 ## Local test environment
 
-Use Python **3.14.2 or later in the 3.14 series** and a full Git clone. The
-declared test extra installs Home Assistant **2026.10.4** and its matching test
-helpers. Run these commands from the repository root in a POSIX shell:
+Use Python **3.14.2 or later in the 3.14 series**, uv 0.13.8 and a full Git
+clone. The supported test extra installs HA **2026.12.2** with its official
+matching helper. Use the documented meteorjson compatibility migration:
+the vulnerable native orjson distribution is actually excluded from resolution,
+not ignored by the audit. Do not use pip to install the test extra, because it
+would reinstall the affected distribution through HA's published metadata.
 
 ```bash
-python3.14 -m venv .venv
-. .venv/bin/activate
-python -m pip install -e '.[test]'
-python -m ruff check .
-python -m pytest
-python dev/run_migration_smoke.py
+python3.14 -m pip install uv==0.13.8
+uv sync --python python3.14 --extra test
+.venv/bin/python dev/verify_json_runtime.py
+.venv/bin/ruff check .
+.venv/bin/python dev/run_tests.py
+.venv/bin/python dev/run_migration_smoke.py
 ```
 
 The test settings in [pyproject.toml](pyproject.toml) enable branch coverage and
-require at least 98% coverage for the full suite. The migration runner also needs
-the recorded upstream commit in the local Git history; see the
-[migration guide](docs/install-upgrade-rollback.md#reproducible-disposable-validation).
-Run tests in this disposable environment, without live Home Assistant storage
-or Protect credentials.
+require at least 98% coverage for the full suite. The migration runner builds
+the component-only ZIP from the exact committed tree (not uncommitted changes), verifies its checksum and contents, and uses
+it for all candidate installation phases. To test a prebuilt artifact, pass
+`--release-zip /path/to/unifi_air_quality.zip` with its matching checksum.
+The migration runner also needs
+the recorded upstream commit and previous fork tag in the local Git history.
+Run the suite in disposable environments without live storage or credentials.
 
-For a focused investigation, select the relevant test file. The coverage gate
-applies to the complete integration, so a deliberately partial run can use
-`python -m pytest tests/test_api.py --no-cov`; it does not replace the full suite.
-Formatting changes should be confined to the files and lines being changed.
-
-An alternative exercises the installed packages in a disposable HA container:
+The older required check is retained temporarily as an actual HA 2026.10.4
+compatibility test (not a supported production baseline):
 
 ```bash
-docker run --rm -v "$PWD:/work:ro" --entrypoint python3 \
-  ghcr.io/home-assistant/home-assistant:2026.10.4 \
-  /work/dev/run_container_tests.py
+UV_PROJECT_ENVIRONMENT=.venv-legacy uv sync --python python3.14 --extra legacy-test
+.venv-legacy/bin/python dev/run_tests.py
+.venv-legacy/bin/python dev/run_migration_smoke.py
 ```
 
-This command runs the pytest suite. It does not run the separate migration,
-security or packaging jobs. The runner installs test tools in a temporary
-directory and requires access to their package sources. It keeps the image's
-runtime packages first on the import path. Do not mount a live `/config` folder.
+The runtime guard refuses to run with the original native library installed.
+The two environments are separately audited. The older compatibility test
+cannot pass unless the current baseline passed first. See
+[Security policy](SECURITY.md) for the existing, expiring legacy Pillow
+exception. No exception applies to the original JSON library.
+
+For a focused investigation use, for example,
+`.venv/bin/python dev/run_tests.py tests/test_api.py --no-cov`. A partial run
+does not replace the complete suite.
+
+The optional container runner requires an already-remediated disposable image
+and rejects an image that still contains the original JSON distribution.
+The manufacturer's 2026.12.2 image redirects imports to meteorjson but may
+still carry the original distribution. Prefer the verified uv environment for
+the repository's security gate. Do not mount live HA configuration.
 
 ## Repository and module map
 

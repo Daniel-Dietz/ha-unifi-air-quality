@@ -26,11 +26,13 @@
       },
       "reconfigure": {
         "title": "更新 UniFi Protect 连接",
-        "description": "验证同一控制台的新地址或证书。现有设备和名称将保留。",
+        "description": "验证同一控制台的新地址或证书。现有设备和名称将保留。 留空可保留同一用户名的当前密码。更改用户名时，请输入新账户的密码。",
         "data": {
           "host": "主机",
           "port": "端口",
-          "verify_ssl": "验证 TLS 证书"
+          "verify_ssl": "验证 TLS 证书",
+          "username": "本地用户名",
+          "password": "密码"
         },
         "data_description": {
           "host": "仅填写主机名或 IP 地址，不要包含 https://。",

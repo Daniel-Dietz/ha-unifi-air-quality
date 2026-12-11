@@ -6,24 +6,25 @@ while retaining an existing Home Assistant setup.
 
 ## Supported distribution and identity
 
-The fork identifies this release as **0.6.2** in `manifest.json`,
+The fork identifies this release as **0.6.3** in `manifest.json`,
 `pyproject.toml` and `CHANGELOG.md`. The supported package is the
-**`v0.6.2` GitHub Release**, pointing to one reviewed, validated main commit.
+**`v0.6.3` GitHub Release**, pointing to one reviewed, validated main commit.
 The protected pull request must pass Tests, Security, HACS and Hassfest before
-merging; the release publisher checks those same four jobs on the accepted
+merging; the release publisher checks those four jobs and the current HA 2026.12.2 job on the accepted
 main commit. The release tag must never be retargeted. Feature branches
 and unmerged candidates are not supported deployments.
 
-A version number alone does not identify a commit. Record the `v0.6.2` tag,
+A version number alone does not identify a commit. Record the `v0.6.3` tag,
 its complete 40-character release commit SHA and the Home Assistant version
 in installation notes. The component's `manifest.json` identifies this fork
-and reports `0.6.2`. The ZIP linked from the README uses the version tag;
-keep the original ZIP and release SHA for recovery. The archive filename
-identifies the tag, not its commit. The optional `BUILD_COMMIT` marker below
+and reports `0.6.3`. The ZIP linked from the README uses the version tag;
+keep the original ZIP, its SHA-256 sidecar, the version tag and release SHA
+for recovery. The component-only asset filename is the same across versions;
+its digest and the published release identify the exact build. The optional `BUILD_COMMIT` marker below
 holds the same public commit ID for staged deployments without credentials.
 
-Version `v0.6.2` is published from the accepted main commit by a restricted
-GitHub Actions workflow after four successful required checks for the same SHA.
+Version `v0.6.3` is published from the accepted main commit by a restricted
+GitHub Actions workflow after five successful validation jobs for the same SHA.
 HACS can select the published tag rather than an unpinned moving branch.
 For reproducible recovery, retain package backups or use the pinned-commit
 manual instructions below. Existing release tags must never be moved or reused.
@@ -40,7 +41,8 @@ releases, require the successful publisher verification of the exact commit,
 `immutable: true` and GitHub's signed release attestation. See the
 [release runbook](release-runbook.md) for evidence and recovery procedures.
 
-Home Assistant **2026.10.4** is the minimum and the tested/audited baseline.
+Home Assistant **2026.12.2** is the supported minimum and tested/audited
+baseline. The old HA 2026.10.4 job is a transitional compatibility check only.
 Upgrade older HA installations first. That HA upgrade is a separate operation
 with its own full backup; this component's rollback cannot downgrade HA itself.
 
@@ -65,7 +67,7 @@ with its own full backup; this component's rollback cannot downgrade HA itself.
    ```
 
    Confirm `rev-parse HEAD` equals the recorded full SHA and the staged manifest
-   says `0.6.2`. An equivalent immutable archive URL is
+   says `0.6.3`. An equivalent immutable archive URL is
    `https://github.com/Daniel-Dietz/ha-unifi-air-quality/archive/FULL_COMMIT_SHA.tar.gz`;
    replace the placeholder with the same accepted 40-character SHA. Keep the
    original archive filename containing that SHA, or record it in `BUILD_COMMIT`
@@ -117,7 +119,7 @@ removes the integration entries, devices and entities. It is not equivalent to
 the HACS package-only removal described above. Keep using Marketplace's update
 action for a Marketplace-managed copy.
 
-HACS can manage the fork custom repository using its published `v0.6.2`
+HACS can manage the fork custom repository using its published `v0.6.3`
 release. Select that version, record its SHA and use the documented
 download/restart flow. Moving-branch HACS downloads do not provide the same
 reproducible reference as a versioned release or manually pinned commit.
@@ -127,7 +129,7 @@ reproducible reference as a versioned release or manually pinned commit.
 Stop Home Assistant, replace the complete active component folder with the saved
 previous package (including its build marker, if present), and start HA. Preserve
 the config entry and `.storage`; do not delete/recreate entities. Confirm the
-same identity/customization checklist and readings. Version 0.6.2 keeps config
+same identity/customization checklist and readings. Version 0.6.3 keeps config
 entry schema version 1 and does not require a destructive data migration.
 
 The disposable test below checks preserved identities for its synthetic
@@ -137,18 +139,20 @@ accepted fork commit for normal rollback. If the problem also changed HA Core
 or other integrations, use the matching full HA
 backup rather than assuming component files alone restore those changes.
 
-## Reconfigure host, port or certificates
+## Reconfigure connection or local account
 
 Use the integration entry's **Reconfigure** action to change the host, HTTPS port
-or certificate verification. The flow reuses saved credentials, validates the
-new endpoint, checks the returned console ID against the existing entry, then
-updates and reloads that entry. It preserves its ID, options and registry names.
+or certificate verification, or to change the local username and password.
+The saved password is never shown. Leave it blank only to keep the password for
+the same username. A different username requires its own nonempty password.
+The flow validates the proposed credentials and endpoint, checks the returned
+console ID against the existing entry, then updates and reloads that entry.
+It preserves its ID, options and registry names.
 A certificate failure or a different console leaves the saved settings intact.
 For certificate migration, install a runtime-trusted CA certificate with a
-matching hostname first, then enable verification in Reconfigure. If the password
-also changed, complete reauthentication first. Reauthentication replaces the
-password for the saved username; neither flow changes that username. Do not
-recreate the config entry to change an address or certificate choice.
+matching hostname first, then enable verification in Reconfigure.
+Reauthentication replaces the password for the saved username; Reconfigure also permits a username change. Do
+not recreate the config entry to change connection settings or the local account.
 
 ## Reproducible disposable validation
 
@@ -156,9 +160,12 @@ Run `python dev/run_migration_smoke.py` from the repository root in the
 [test environment](../CONTRIBUTING.md#local-test-environment), with complete Git
 history available. It exports upstream **0.5.4** at commit
 `f4692adaffc2310974efd42a2b3856a156396a8a` and uses the current checkout for the
-fork, asserting the loaded module path and manifest version. In the documented
-HA 2026.10.4 environment, each phase runs a separate process with exactly one
-package:
+fork, plus the immutable previous fork release tag `v0.6.2`, asserting the loaded
+module path and manifest version. In the documented
+HA 2026.12.2 environment (and the transitional 2026.10.4 environment), each
+phase runs a separate process with exactly one
+package. Candidate phases install the deterministic component-only release ZIP
+and validate its SHA-256 sidecar and each member against the committed tree.
 
 | Phase | Verified result |
 | --- | --- |
@@ -166,6 +173,9 @@ package:
 | Upstream install | One console entry and customized entity/device registry stored |
 | Upgrade to fork | Entry/console/entity IDs, integration/entity options, user names and disabled state unchanged |
 | Rollback to upstream | The same stored identities and customizations remain unchanged |
+| Previous fork install (v0.6.2) | Separate synthetic store with the same 71 entities and registry customizations |
+| Upgrade from v0.6.2 | All persisted identities and options preserved |
+| Rollback to v0.6.2 | All persisted identities and options preserved |
 
 The harness serializes HA config-entry, entity-registry and device-registry
 stores between processes. It uses synthetic Protect data and a mocked Protect

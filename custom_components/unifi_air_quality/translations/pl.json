@@ -26,11 +26,13 @@
       },
       "reconfigure": {
         "title": "Zaktualizuj połączenie z UniFi Protect",
-        "description": "Zweryfikuj nowy adres lub certyfikat tej samej konsoli. Istniejące urządzenia i nazwy zostaną zachowane.",
+        "description": "Zweryfikuj nowy adres lub certyfikat tej samej konsoli. Istniejące urządzenia i nazwy zostaną zachowane. Pozostaw puste, aby zachować hasło tego samego użytkownika. Przy zmianie nazwy użytkownika wpisz hasło nowego konta.",
         "data": {
           "host": "Host",
           "port": "Port",
-          "verify_ssl": "Weryfikuj certyfikat TLS"
+          "verify_ssl": "Weryfikuj certyfikat TLS",
+          "username": "Lokalna nazwa użytkownika",
+          "password": "Hasło"
         },
         "data_description": {
           "host": "Tylko nazwa hosta lub adres IP, bez https://.",

@@ -25,7 +25,7 @@ from custom_components.unifi_air_quality.number import (
 )
 
 from .ha_test_helpers import MockConfigEntry
-from .test_client import FakeResponse, FakeSession, _client
+from .test_client import FakeResponse, FakeSession, _client, _frame
 from .test_config_flow import USER_INPUT
 from .test_controls import _coordinator, _device
 
@@ -71,7 +71,9 @@ async def test_device_cleanup_refuses_wrong_entry_or_unidentified_device(
     unknown = registry.async_get_or_create(
         config_entry_id=entry.entry_id, identifiers={("other", "foreign")}
     )
-    with patch.object(entry.runtime_data.client, "async_get_snapshot") as fetch:
+    with patch.object(
+        entry.runtime_data.client, "async_read_pairing_inventory"
+    ) as fetch:
         assert not await async_remove_config_entry_device(hass, other, device)
         assert not await async_remove_config_entry_device(hass, entry, unknown)
         fetch.assert_not_called()
@@ -90,7 +92,7 @@ async def test_unknown_inventory_never_authorizes_cleanup(hass, load_fixture, fa
     registry = dr.async_get(hass)
     registry.async_update_device(device.id, name_by_user="Keep this room")
     with patch.object(
-        entry.runtime_data.client, "async_get_snapshot", side_effect=failure
+        entry.runtime_data.client, "async_read_pairing_inventory", side_effect=failure
     ):
         assert not await async_remove_config_entry_device(hass, entry, device)
     assert registry.async_get(device.id).name_by_user == "Keep this room"
@@ -106,6 +108,114 @@ async def test_different_console_cannot_authorize_absent_device(hass, load_fixtu
     session.get_response = FakeResponse(payload=changed)
     assert not await async_remove_config_entry_device(hass, entry, device)
     assert entry.runtime_data.coordinator.data.console_id == entry.unique_id
+
+
+async def test_remove_push_cannot_override_paired_http_inventory(hass, load_fixture):
+    """Keep registry metadata when a remove push races the HTTP read."""
+    entry, device, session, payload = await _runtime(hass, load_fixture)
+    client = entry.runtime_data.client
+    response = FakeResponse(payload=payload)
+
+    async def receive_inventory(**kwargs):
+        """Apply a synthetic remove push while the HTTP response is read."""
+        action = {
+            "action": "remove",
+            "modelKey": "sensor",
+            "id": payload["sensors"][0]["id"],
+        }
+        client._process_websocket_payload(_frame(action) + _frame({}))
+        assert not client.snapshot.devices
+        return payload
+
+    response.json = receive_inventory
+    session.get_response = response
+    assert not await async_remove_config_entry_device(hass, entry, device)
+    assert dr.async_get(hass).async_get(device.id) is device
+
+
+async def test_paired_sensor_with_unknown_model_is_not_removable(hass, load_fixture):
+    """An unrecognized record still proves that its sensor ID is paired."""
+    entry, device, session, payload = await _runtime(hass, load_fixture)
+    payload["sensors"] = [{"id": payload["sensors"][0]["id"], "type": "unknown"}]
+    session.get_response = FakeResponse(payload=payload)
+    assert not await async_remove_config_entry_device(hass, entry, device)
+
+
+@pytest.mark.parametrize(
+    ("model_data", "removable"),
+    [
+        ({"type": "USL-Entry"}, True),
+        ({"sku": "USL-Smoke"}, True),
+        ({"type": "UP-Sense"}, True),
+        ({"type": "future-model"}, False),
+        ({"type": "UP-AirQuality", "sku": "USL-Entry"}, False),
+        ({"type": "USL-Entry", "sku": "future-model"}, False),
+        ({"type": "USL-Entry", "sku": "USL-Smoke"}, False),
+        ({"type": "USL-Entry", "sku": "usl entry"}, True),
+        ({"type": "sensor", "sku": "USL-Entry"}, True),
+        ({}, False),
+    ],
+)
+async def test_legacy_registry_cleanup_requires_positive_model_evidence(
+    hass, load_fixture, model_data, removable
+):
+    """Only explicit HA removal can detach a known non-target paired device."""
+    entry, original, session, payload = await _runtime(hass, load_fixture)
+    registry = dr.async_get(hass)
+    legacy = registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "legacy")},
+    )
+    payload["sensors"].append({"id": "legacy", "airQuality": {}, **model_data})
+    session.get_response = FakeResponse(payload=payload)
+    assert await async_remove_config_entry_device(hass, entry, legacy) is removable
+    assert registry.async_get(legacy.id) is legacy
+    assert not await async_remove_config_entry_device(hass, entry, original)
+    assert not session.patch_calls
+
+
+async def test_mixed_inventory_registers_only_air_quality_and_cleans_legacy_entry(
+    hass, load_fixture
+):
+    """Set up all platforms and remove just the old HA registration on request."""
+    payload = json.loads(load_fixture("bootstrap_nox.json"))
+    original_id = payload["sensors"][0]["id"]
+    for kind in ("USL-Entry", "USL-Motion", "USL-Smoke"):
+        payload["sensors"].append({"id": kind, "sku": kind, "airQuality": {}})
+    session = FakeSession(FakeResponse(), FakeResponse(payload=payload))
+    client = _client(session)
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=payload["nvr"]["id"], data=USER_INPUT.copy()
+    )
+    entry.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    legacy = devices.async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(DOMAIN, "USL-Smoke")}
+    )
+    with (
+        patch(
+            "custom_components.unifi_air_quality.PrivateProtectClient",
+            return_value=client,
+        ),
+        patch.object(client, "start_websocket"),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+    try:
+        await hass.async_block_till_done()
+        registry = er.async_get(hass)
+        before = er.async_entries_for_config_entry(registry, entry.entry_id)
+        assert len(before) == 71
+        assert registry.async_get(before[0].entity_id).device_id != legacy.id
+        assert await async_remove_config_entry_device(hass, entry, legacy)
+        devices.async_remove_device(legacy.id)
+        await entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert er.async_entries_for_config_entry(registry, entry.entry_id) == before
+        remaining = dr.async_entries_for_config_entry(devices, entry.entry_id)
+        assert [device.identifiers for device in remaining] == [{(DOMAIN, original_id)}]
+        assert not session.patch_calls
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_deliberately_removed_device_is_rediscovered_on_all_platforms(

@@ -2,7 +2,7 @@
 
 Example:
     docker run --rm -v "$PWD:/work:ro" --entrypoint python3 \
-        ghcr.io/home-assistant/home-assistant:2026.10.4 \
+        ghcr.io/home-assistant/home-assistant:2026.12.2 \
         /work/dev/run_container_tests.py
 
 The published test helpers target stable HA. Only their test dependencies are
@@ -21,8 +21,9 @@ from pathlib import Path
 
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
+from verify_json_runtime import verify_json_runtime
 
-STABLE_TEST_HELPERS = "pytest-homeassistant-custom-component==0.13.375"
+STABLE_TEST_HELPERS = "pytest-homeassistant==2026.12.2"
 PREVIEW_TEST_HELPERS = (
     "pytest-home-assistant @ https://github.com/home-assistant/core/archive/"
     "4be5ba96f41e0f4052899e0f6e953c5ce2143e3c.tar.gz"
@@ -37,6 +38,7 @@ def main() -> int:
     HA builds select their corresponding pinned helpers. Existing image packages
     retain import priority, and temporary tooling/cache paths are removed on exit.
     """
+    verify_json_runtime()
     version = metadata.version("homeassistant")
     helpers = os.environ.get(
         "HA_TEST_HELPERS",

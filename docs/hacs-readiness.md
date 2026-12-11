@@ -9,7 +9,7 @@ For current work, use the [user installation guide](../README.md#install-the-int
 [installation and recovery policy](install-upgrade-rollback.md),
 [contribution guide](../CONTRIBUTING.md) and
 [required check policy](maintainer-ruleset.md). The fork's declared minimum and
-CI baseline is Home Assistant 2026.10.4; the old preview result below is not a
+CI baseline is Home Assistant 2026.12.2; the old preview result below is not a
 claim that the current fork has been tested against every later HA release.
 
 ## Upstream authentication follow-up: 0.5.4

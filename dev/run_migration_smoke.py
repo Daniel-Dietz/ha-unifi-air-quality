@@ -3,12 +3,14 @@
 Run from an existing checkout in the documented test environment. ``--upstream``
 selects a locally available Git ref for a compatible upstream 0.5.4 package;
 it defaults to the pinned UPSTREAM_COMMIT. The worker checks the expected
-0.5.4/0.6.2 manifests, so this is not a migration test for arbitrary versions.
+0.5.4/0.6.2/0.6.3 manifests, so this is not a migration test for arbitrary versions.
 
-All Protect data is synthetic. Four phases start separate Python processes with
-exactly one component directory. The fresh-fork phase has its own HA storage;
+All Protect data is synthetic. Seven phases start separate Python processes with
+exactly one component directory. Candidate phases install the verified release
+ZIP. The fresh-fork phase has its own HA storage;
 upstream install, fork upgrade and rollback share serialized config/device/
-entity storage. The checkout, real HA configurations and consoles are untouched.
+entity storage. The previous-fork sequence has separate synthetic storage.
+The checkout, real HA configurations and consoles are untouched.
 The command exits 0 only when all phases pass; failed subprocesses raise errors.
 """
 
@@ -24,8 +26,18 @@ import tarfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from build_release_zip import (
+    ASSET,
+    CHECKSUM,
+    build_release_zip,
+    checksum_text,
+    component_files,
+    install_release_zip,
+)
+
 # Public immutable upstream commit, verified against trusted Git ancestry.
 UPSTREAM_COMMIT = "f4692adaffc2310974efd42a2b3856a156396a8a"  # pragma: allowlist secret
+PREVIOUS_FORK_TAG = "v0.6.2"
 
 
 def run(
@@ -47,9 +59,12 @@ def run(
 
 
 def main() -> int:
-    """Run four isolated package phases and compare their persisted identities."""
+    """Run isolated package phases and compare their persisted identities."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--upstream", default=UPSTREAM_COMMIT)
+    parser.add_argument(
+        "--release-zip", type=Path, help="Prebuilt ZIP for the exact checkout commit"
+    )
     args = parser.parse_args()
     repository = Path(__file__).resolve().parents[1]
     executable = shutil.which("git")
@@ -67,8 +82,27 @@ def main() -> int:
         [executable, "archive", upstream, "custom_components/unifi_air_quality"],
         directory=repository,
     )
+    previous_archive = run(
+        [
+            executable,
+            "archive",
+            PREVIOUS_FORK_TAG,
+            "custom_components/unifi_air_quality",
+        ],
+        directory=repository,
+    )
     with TemporaryDirectory(prefix="protect-migration-") as temporary:
         directory = Path(temporary)
+        commit, files = component_files(repository, "HEAD")
+        release_zip = args.release_zip or build_release_zip(
+            repository, commit, directory / "release"
+        )
+        if release_zip.name != ASSET or (
+            release_zip.with_name(CHECKSUM).read_text(encoding="ascii")
+            != checksum_text(release_zip)
+        ):
+            raise ValueError("Release ZIP checksum mismatch")
+        print(f"Testing release ZIP for {commit}")
         component = directory / "custom_components/unifi_air_quality"
         shutil.copyfile(
             repository / "tests/_migration_worker.py", directory / "test_migration.py"
@@ -94,27 +128,35 @@ def main() -> int:
             "upstream_install",
             "fork_upgrade",
             "upstream_rollback",
+            "previous_fork_install",
+            "previous_fork_upgrade",
+            "previous_fork_rollback",
         ):
             if component.exists():
                 shutil.rmtree(component)
             if phase.startswith("upstream"):
                 with tarfile.open(fileobj=io.BytesIO(archive)) as package:
                     package.extractall(directory, filter="data")
+            elif phase in ("previous_fork_install", "previous_fork_rollback"):
+                with tarfile.open(fileobj=io.BytesIO(previous_archive)) as package:
+                    package.extractall(directory, filter="data")
             else:
-                shutil.copytree(
-                    repository / "custom_components/unifi_air_quality", component
-                )
-            state_name = (
-                "fresh_state.json" if phase == "fresh_fork" else "migration_state.json"
-            )
+                install_release_zip(release_zip, files, component)
+            if phase == "fresh_fork":
+                state_name = "fresh_state.json"
+            elif phase.startswith("previous_fork"):
+                state_name = "previous_fork_state.json"
+            else:
+                state_name = "migration_state.json"
             environment.update(
                 MIGRATION_PHASE=phase, MIGRATION_STATE=str(directory / state_name)
             )
             output = run(
                 [
                     sys.executable,
-                    "-m",
-                    "pytest",
+                    "-c",
+                    "import homeassistant; import pytest; "
+                    "raise SystemExit(pytest.main(__import__('sys').argv[1:]))",
                     "-q",
                     "-s",
                     "test_migration.py",

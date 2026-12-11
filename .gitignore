@@ -14,3 +14,7 @@ dev/config/*
 *.env
 .DS_Store
 work/
+
+.venv-legacy/
+.security/
+uv.lock

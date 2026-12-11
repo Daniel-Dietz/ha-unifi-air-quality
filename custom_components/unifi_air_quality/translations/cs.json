@@ -26,11 +26,13 @@
       },
       "reconfigure": {
         "title": "Upravit připojení k UniFi Protect",
-        "description": "Ověřte novou adresu nebo certifikát pro tutéž konzoli. Stávající zařízení a názvy zůstanou zachovány.",
+        "description": "Ověřte novou adresu nebo certifikát pro tutéž konzoli. Stávající zařízení a názvy zůstanou zachovány. Pro zachování hesla stejného uživatele ponechte pole prázdné. Při změně uživatele zadejte heslo nového účtu.",
         "data": {
           "host": "Hostitel",
           "port": "Port",
-          "verify_ssl": "Ověřit certifikát TLS"
+          "verify_ssl": "Ověřit certifikát TLS",
+          "username": "Místní uživatelské jméno",
+          "password": "Heslo"
         },
         "data_description": {
           "host": "Pouze název hostitele nebo IP adresa, bez https://.",

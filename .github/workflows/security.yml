@@ -26,8 +26,11 @@ jobs:
           python-version: "3.14"
       - name: Install the declared runtime and test dependencies
         run: |
-          python -m venv .venv
-          .venv/bin/pip install -e '.[test]'
+          python -m pip install uv==0.13.8
+          uv sync --python "$(command -v python)" --extra test
+          UV_PROJECT_ENVIRONMENT=.venv-legacy uv sync --python "$(command -v python)" --extra legacy-test
+          .venv/bin/python dev/verify_json_runtime.py
+          .venv-legacy/bin/python dev/verify_json_runtime.py
           python -m venv .security
           .security/bin/pip install pip-audit==2.10.1 detect-secrets==1.5.0 ruff==0.17.5
       - name: Static security rules and positive detection test
@@ -46,3 +49,5 @@ jobs:
         run: |
           .security/bin/pip-audit --path .venv/lib/python3.14/site-packages --skip-editable --format json --output /tmp/pip-audit.json || test -f /tmp/pip-audit.json
           .venv/bin/python dev/check_dependency_audit.py /tmp/pip-audit.json
+          .security/bin/pip-audit --path .venv-legacy/lib/python3.14/site-packages --skip-editable --format json --output /tmp/pip-audit-legacy.json || test -f /tmp/pip-audit-legacy.json
+          .venv/bin/python dev/check_dependency_audit.py /tmp/pip-audit-legacy.json --legacy-compatibility
