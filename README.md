@@ -98,7 +98,7 @@ You can use HACS on a supported Home Assistant release if it is already installe
 3. Enter `https://github.com/Daniel-Dietz/ha-unifi-air-quality`, select
    **Integration** as the type, and select **Add**.
 4. Find and open **UniFi Protect Air Quality** from **Daniel-Dietz**.
-5. Select **Download**, choose the published `v0.6.3` release if a version
+5. Select **Download**, choose the published `v0.6.4` release if a version
    selector is shown, and confirm.
 6. Restart Home Assistant and continue with the connection setup below.
 
@@ -120,7 +120,7 @@ First, make sure you can copy folders into Home Assistant:
   using your host's file manager. Home Assistant apps are not available with
   Container.
 
-1. **[Download the installation ZIP](https://github.com/Daniel-Dietz/ha-unifi-air-quality/releases/download/v0.6.3/unifi_air_quality.zip)**.
+1. **[Download the installation ZIP](https://github.com/Daniel-Dietz/ha-unifi-air-quality/releases/download/v0.6.4/unifi_air_quality.zip)**.
    Keep the ZIP and its matching `unifi_air_quality.zip.sha256` release asset
    alongside your backup. Verify with `sha256sum -c unifi_air_quality.zip.sha256`
    in the download directory before extracting.
@@ -150,7 +150,7 @@ if you need help locating that folder.
 
 **Use only one installation method for this integration.** The fixed ZIP in
 Option 3 is covered by the [supported installation policy](docs/install-upgrade-rollback.md#supported-distribution-and-identity).
-The versioned `v0.6.3` GitHub Release gives HACS and manual downloads a
+The versioned `v0.6.4` GitHub Release gives HACS and manual downloads a
 stable package reference. Record the selected tag and release commit in your
 installation notes. Marketplace-managed installations follow Marketplace's
 own update flow. Avoid having a package manager overwrite a manually
@@ -250,9 +250,13 @@ the [Protect 7.4.114 public API](https://developer.ui.com/protect/v7.4.114/opena
 does not document the flag (nor the working ring control). Writes did not
 persist on three sensors with firmware 1.0.19
 ([issue #52](https://github.com/Daniel-Dietz/ha-unifi-air-quality/issues/52)).
-No new activity-feedback switch is created; previously registered switches
-are disabled, not deleted or renamed. Update any automation referring to that
-retired switch. The separate status light and ring LED controls are unaffected.
+No new activity-feedback switch is created. On setup or upgrade, the integration
+removes its exact obsolete switch registrations, including disabled ones.
+Update any automation or dashboard referring to the retired switch before
+upgrading. A rollback to a version that exposed it can recreate the switch;
+Home Assistant may restore its former customization from deleted-entity metadata.
+Keep a pre-upgrade backup if that metadata matters. The separate status light
+and ring LED controls are unaffected.
 This is a supported-control decision, not a claim about all possible future firmware.
 
 Changes are sent to Protect and affect the physical sensor. They require write

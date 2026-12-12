@@ -6,24 +6,24 @@ while retaining an existing Home Assistant setup.
 
 ## Supported distribution and identity
 
-The fork identifies this release as **0.6.3** in `manifest.json`,
+The fork identifies this release as **0.6.4** in `manifest.json`,
 `pyproject.toml` and `CHANGELOG.md`. The supported package is the
-**`v0.6.3` GitHub Release**, pointing to one reviewed, validated main commit.
+**`v0.6.4` GitHub Release**, pointing to one reviewed, validated main commit.
 The protected pull request must pass Tests, Security, HACS and Hassfest before
 merging; the release publisher checks those four jobs and the current HA 2026.12.2 job on the accepted
 main commit. The release tag must never be retargeted. Feature branches
 and unmerged candidates are not supported deployments.
 
-A version number alone does not identify a commit. Record the `v0.6.3` tag,
+A version number alone does not identify a commit. Record the `v0.6.4` tag,
 its complete 40-character release commit SHA and the Home Assistant version
 in installation notes. The component's `manifest.json` identifies this fork
-and reports `0.6.3`. The ZIP linked from the README uses the version tag;
+and reports `0.6.4`. The ZIP linked from the README uses the version tag;
 keep the original ZIP, its SHA-256 sidecar, the version tag and release SHA
 for recovery. The component-only asset filename is the same across versions;
 its digest and the published release identify the exact build. The optional `BUILD_COMMIT` marker below
 holds the same public commit ID for staged deployments without credentials.
 
-Version `v0.6.3` is published from the accepted main commit by a restricted
+Version `v0.6.4` is published from the accepted main commit by a restricted
 GitHub Actions workflow after five successful validation jobs for the same SHA.
 HACS can select the published tag rather than an unpinned moving branch.
 For reproducible recovery, retain package backups or use the pinned-commit
@@ -67,7 +67,7 @@ with its own full backup; this component's rollback cannot downgrade HA itself.
    ```
 
    Confirm `rev-parse HEAD` equals the recorded full SHA and the staged manifest
-   says `0.6.3`. An equivalent immutable archive URL is
+   says `0.6.4`. An equivalent immutable archive URL is
    `https://github.com/Daniel-Dietz/ha-unifi-air-quality/archive/FULL_COMMIT_SHA.tar.gz`;
    replace the placeholder with the same accepted 40-character SHA. Keep the
    original archive filename containing that SHA, or record it in `BUILD_COMMIT`
@@ -99,7 +99,9 @@ result; do not induce a real safety alarm.
    configuration and `.storage` files untouched; do not re-add the integration.
 3. Start Home Assistant. The existing config entry loads the replacement code.
    Confirm its console, entity IDs, device/entity custom names, disabled entities,
-   integration options and automations still match the recorded state. Check
+   integration options and automations still match the recorded state, except for
+   the deliberately retired activity-feedback switches. Remove references to
+   those obsolete switches from automations and dashboards before upgrading. Check
    readings and availability after a normal refresh and inspect sanitized
    diagnostics if there is an error.
 4. Keep the previous component backup and full HA backup until the new build has
@@ -119,7 +121,7 @@ removes the integration entries, devices and entities. It is not equivalent to
 the HACS package-only removal described above. Keep using Marketplace's update
 action for a Marketplace-managed copy.
 
-HACS can manage the fork custom repository using its published `v0.6.3`
+HACS can manage the fork custom repository using its published `v0.6.4`
 release. Select that version, record its SHA and use the documented
 download/restart flow. Moving-branch HACS downloads do not provide the same
 reproducible reference as a versioned release or manually pinned commit.
@@ -129,8 +131,11 @@ reproducible reference as a versioned release or manually pinned commit.
 Stop Home Assistant, replace the complete active component folder with the saved
 previous package (including its build marker, if present), and start HA. Preserve
 the config entry and `.storage`; do not delete/recreate entities. Confirm the
-same identity/customization checklist and readings. Version 0.6.3 keeps config
-entry schema version 1 and does not require a destructive data migration.
+same identity/customization checklist and readings. Version 0.6.4 keeps config
+entry schema version 1. The sole intentional entity-registry change is removal
+of the obsolete activity-feedback switches; the rollback test verifies that
+immediate rollback to an older package restores them through HA's deleted-entity
+metadata. For long-term recovery of their customization, retain the full backup.
 
 The disposable test below checks preserved identities for its synthetic
 upstream 0.5.4 fixture; it does not make upstream 0.5.4 a supported security
@@ -160,7 +165,7 @@ Run `python dev/run_migration_smoke.py` from the repository root in the
 [test environment](../CONTRIBUTING.md#local-test-environment), with complete Git
 history available. It exports upstream **0.5.4** at commit
 `f4692adaffc2310974efd42a2b3856a156396a8a` and uses the current checkout for the
-fork, plus the immutable previous fork release tag `v0.6.2`, asserting the loaded
+fork, plus the immutable previous fork release tags `v0.6.2` and `v0.6.3`, asserting the loaded
 module path and manifest version. In the documented
 HA 2026.12.2 environment (and the transitional 2026.10.4 environment), each
 phase runs a separate process with exactly one
@@ -171,11 +176,14 @@ and validate its SHA-256 sidecar and each member against the committed tree.
 | --- | --- |
 | Fresh fork install | The fixture's 70 entities register on seven platforms, including five disabled NOx entities |
 | Upstream install | One console entry and customized entity/device registry stored |
-| Upgrade to fork | All IDs, options and user names preserved; only the retired activity-feedback switch is disabled |
-| Rollback to upstream | Stored identities and customizations remain; the retired switch stays disabled |
+| Upgrade to fork | All supported IDs, options and user names preserved; the retired activity-feedback switch is removed |
+| Rollback to upstream | Older package recreates the legacy switch; immediate rollback restores its identity and custom name via HA metadata |
 | Previous fork install (v0.6.2) | Separate synthetic store with the same 71 entities and registry customizations |
-| Upgrade from v0.6.2 | All persisted identities and options preserved; only the retired activity-feedback switch is disabled |
-| Rollback to v0.6.2 | All persisted identities and options preserved; the retired switch stays disabled |
+| Upgrade from v0.6.2 | All supported identities and options preserved; the retired activity-feedback switch is removed |
+| Rollback to v0.6.2 | Older package recreates the legacy switch; immediate rollback restores its identity and custom name via HA metadata |
+| Previous fork install (v0.6.3) | Separate synthetic store with the same 71 entities and registry customizations |
+| Upgrade from v0.6.3 | All supported identities and options preserved; the retired activity-feedback switch is removed |
+| Rollback to v0.6.3 | Older package recreates the legacy switch; immediate rollback restores its identity and custom name via HA metadata |
 
 The harness serializes HA config-entry, entity-registry and device-registry
 stores between processes. It uses synthetic Protect data and a mocked Protect

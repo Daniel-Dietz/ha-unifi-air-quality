@@ -233,9 +233,6 @@
       "ring_led": {
         "name": "LED-ring"
       },
-      "activity_feedback": {
-        "name": "Aktivitetsindikering"
-      },
       "night_mode": {
         "name": "Nattilstand"
       },

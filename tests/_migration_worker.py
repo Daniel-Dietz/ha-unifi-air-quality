@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from _test_config_flow import USER_INPUT
+from homeassistant.core import CoreState
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import category_registry as cr
 from homeassistant.helpers import device_registry as dr
@@ -97,8 +98,12 @@ def identities(hass, entry):
 
 
 async def test_package_install_upgrade_rollback(hass, hass_storage):
-    """Run one real seven-platform HA setup and retain identity across versions."""
+    """Run one real seven-platform HA setup and retain supported identities."""
     previous = json.loads(STATE.read_text()) if STATE.exists() else None
+    # Initialize the native registries before Core startup, as in production.
+    # The helper otherwise starts in RUNNING and the device registry does not
+    # register its normal shutdown cancellation for the removal debounce.
+    hass.set_state(CoreState.not_running)
     await hass.config_entries.async_initialize()
     dr.async_setup(hass)
     for registry in (ar, cr, dr, er, fr, ir, lr, rs):
@@ -114,6 +119,8 @@ async def test_package_install_upgrade_rollback(hass, hass_storage):
         else "0.6.2"
         if PHASE in ("previous_fork_install", "previous_fork_rollback")
         else "0.6.3"
+        if PHASE in ("latest_fork_install", "latest_fork_rollback")
+        else "0.6.4"
     )
     assert manifest["version"] == expected_version
     import custom_components.unifi_air_quality.api as loaded_api
@@ -137,12 +144,14 @@ async def test_package_install_upgrade_rollback(hass, hass_storage):
         client.async_close = AsyncMock()
         client.subscribe_alarm_events.return_value = MagicMock()
         assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_start()
         await hass.async_block_till_done()
         registry = er.async_get(hass)
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
-        # Fresh candidates no longer create the unsupported switch; upgrading
-        # retains the old registration with its identity and customizations.
-        expected_count = 70 if PHASE == "fresh_fork" else 71
+        # Candidates never expose the unsupported switch; upgrading deletes its
+        # active registry entry. Older versions can register it again on rollback.
+        candidate = PHASE == "fresh_fork" or PHASE.endswith("_upgrade")
+        expected_count = 70 if candidate else 71
         assert len(entities) == expected_count
         assert len({entity.entity_id for entity in entities}) == expected_count
         legacy = next(
@@ -153,13 +162,10 @@ async def test_package_install_upgrade_rollback(hass, hass_storage):
             ),
             None,
         )
-        if PHASE == "fresh_fork":
+        if candidate:
             assert legacy is None
         else:
             assert legacy is not None
-            if PHASE in ("fork_upgrade", "previous_fork_upgrade"):
-                assert legacy.disabled_by is er.RegistryEntryDisabler.INTEGRATION
-                assert hass.states.get(legacy.entity_id) is None
         if previous is None:
             hass.config_entries.async_update_entry(entry, title="Named Protect console")
             if legacy is not None:
@@ -182,18 +188,26 @@ async def test_package_install_upgrade_rollback(hass, hass_storage):
         current = identities(hass, entry)
         # JSON normalization matches registry serialization between subprocesses.
         current = json.loads(json.dumps(current))
+        retired_activity = None
         if previous is not None:
             expected = previous["identities"]
-            if PHASE in ("fork_upgrade", "previous_fork_upgrade"):
-                # Exactly one intentional compatibility change: disable the
-                # former activity switch without changing any identity/name.
-                old_activity = next(
+            if candidate:
+                # The only intentional registry change is the removal of the
+                # obsolete switch. All supported identities must be identical.
+                retired_activity = next(
                     item
                     for item in expected["entities"]
                     if item[1].endswith("_activity_feedback")
                 )
-                assert old_activity[3] is None
-                old_activity[3] = er.RegistryEntryDisabler.INTEGRATION.value
+                expected["entities"].remove(retired_activity)
+                assert registry.async_get(retired_activity[0]) is None
+                assert hass.states.get(retired_activity[0]) is None
+            else:
+                # HA's normal deleted-entity metadata permits the older
+                # package to restore the former switch on immediate rollback.
+                retired_activity = previous["retired_activity"]
+                assert retired_activity is not None
+                expected["entities"] = sorted([*expected["entities"], retired_activity])
             assert current == expected
         assert await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
@@ -202,5 +216,13 @@ async def test_package_install_upgrade_rollback(hass, hass_storage):
     assert "core.config_entries" in hass_storage
     assert "core.entity_registry" in hass_storage
     assert "core.device_registry" in hass_storage
-    STATE.write_text(json.dumps({"storage": hass_storage, "identities": current}))
+    STATE.write_text(
+        json.dumps(
+            {
+                "storage": hass_storage,
+                "identities": current,
+                "retired_activity": retired_activity,
+            }
+        )
+    )
     print(f"{PHASE}: {expected_count} entities, one entry, customizations preserved")

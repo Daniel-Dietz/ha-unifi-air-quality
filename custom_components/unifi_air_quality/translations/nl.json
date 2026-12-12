@@ -233,9 +233,6 @@
       "ring_led": {
         "name": "Ledring"
       },
-      "activity_feedback": {
-        "name": "Activiteitsindicatie"
-      },
       "night_mode": {
         "name": "Nachtmodus"
       },

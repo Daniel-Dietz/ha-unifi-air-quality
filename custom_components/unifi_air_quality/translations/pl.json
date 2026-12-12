@@ -233,9 +233,6 @@
       "ring_led": {
         "name": "Pierścień LED"
       },
-      "activity_feedback": {
-        "name": "Sygnalizacja aktywności"
-      },
       "night_mode": {
         "name": "Tryb nocny"
       },

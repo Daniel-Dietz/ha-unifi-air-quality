@@ -88,8 +88,8 @@ async def async_setup_entry(
     Protect exposes a generic activityFeedback flag, but UP-AirQuality has no
     documented activity indicator and the tested writes did not persist (#52).
     Do not create the switch, including on other firmware versions, without
-    positive model-specific evidence. Preserve existing registry identities
-    and user customizations; disable only this entry's exact legacy switches.
+    positive model-specific evidence. Remove only this entry's exact obsolete
+    registry identities, including disabled ones; all other entities remain.
     """
     coordinator = entry.runtime_data.coordinator
     registry = er.async_get(hass)
@@ -108,11 +108,8 @@ async def async_setup_entry(
             registered.domain == "switch"
             and registered.platform == DOMAIN
             and registered.unique_id in retired_ids
-            and registered.disabled_by is None
         ):
-            registry.async_update_entity(
-                registered.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION
-            )
+            registry.async_remove(registered.entity_id)
 
     async_setup_dynamic_entities(
         entry,

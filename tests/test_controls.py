@@ -195,8 +195,10 @@ async def test_activity_feedback_not_exposed_on_any_version(
     coordinator.client.async_update_device.assert_not_awaited()
 
 
-async def test_activity_feedback_retirement_preserves_registry_and_scope(hass) -> None:
-    """Disable only exact legacy switches, including a retained offline device."""
+async def test_activity_feedback_retirement_removes_only_exact_legacy_registry_entries(
+    hass,
+) -> None:
+    """Remove exact legacy switches, even offline or disabled, without spillover."""
     from .ha_test_helpers import MockConfigEntry
 
     entry = MockConfigEntry(domain=DOMAIN)
@@ -213,6 +215,10 @@ async def test_activity_feedback_retirement_preserves_registry_and_scope(hass) -
     devices.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={(DOMAIN, "user-disabled-id")},
+    )
+    devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "integration-disabled-id")},
     )
     devices.async_get_or_create(
         config_entry_id=entry.entry_id,
@@ -239,6 +245,13 @@ async def test_activity_feedback_retirement_preserves_registry_and_scope(hass) -
         "user-disabled-id_activity_feedback",
         config_entry=entry,
         disabled_by=er.RegistryEntryDisabler.USER,
+    )
+    integration_disabled = registry.async_get_or_create(
+        "switch",
+        DOMAIN,
+        "integration-disabled-id_activity_feedback",
+        config_entry=entry,
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
     )
     untouched = [
         registry.async_get_or_create(
@@ -285,19 +298,12 @@ async def test_activity_feedback_retirement_preserves_registry_and_scope(hass) -
         assert not any(
             item.unique_id.endswith("_activity_feedback") for item in switches
         )
-        for old in (legacy, offline):
-            current = registry.async_get(old.entity_id)
-            assert current.disabled_by is er.RegistryEntryDisabler.INTEGRATION
-            assert current.entity_id == old.entity_id
-            assert current.unique_id == old.unique_id
-            assert current.id == old.id
-            assert current.config_entry_id == old.config_entry_id
-            assert current.device_id == old.device_id
-            assert current.name == old.name
-            assert current.original_name == old.original_name
-            assert current.options == old.options
-            assert current.hidden_by == old.hidden_by
-        assert registry.async_get(user_disabled.entity_id) == user_disabled
+        for old in (legacy, offline, user_disabled, integration_disabled):
+            assert registry.async_get(old.entity_id) is None
+            assert (
+                registry.async_get_entity_id(old.domain, old.platform, old.unique_id)
+                is None
+            )
         for old in untouched:
             assert registry.async_get(old.entity_id) == old
     coordinator.client.async_update_device.assert_not_awaited()

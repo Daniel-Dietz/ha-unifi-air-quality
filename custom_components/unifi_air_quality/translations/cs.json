@@ -233,9 +233,6 @@
       "ring_led": {
         "name": "LED prstenec"
       },
-      "activity_feedback": {
-        "name": "Indikace aktivity"
-      },
       "night_mode": {
         "name": "Noční režim"
       },
