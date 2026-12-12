@@ -233,9 +233,6 @@
       "ring_led": {
         "name": "LED リング"
       },
-      "activity_feedback": {
-        "name": "動作フィードバック"
-      },
       "night_mode": {
         "name": "夜間モード"
       },

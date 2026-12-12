@@ -106,8 +106,8 @@ async def test_fresh_install_names_all_entities_and_loads_config_translations(
 
         registry = er.async_get(hass)
         entries = er.async_entries_for_config_entry(registry, entry.entry_id)
-        assert len(entries) == 71
-        assert len({(item.domain, item.original_name) for item in entries}) == 71
+        assert len(entries) == 70
+        assert len({(item.domain, item.original_name) for item in entries}) == 70
         for registered in entries:
             key = registered.unique_id.removeprefix("anonymous-air-quality-id_")
             if key == "air_quality_alarm_event":
@@ -213,7 +213,7 @@ async def test_nox_is_opt_in_and_can_be_enabled_in_home_assistant(hass, load_fix
         await hass.async_block_till_done()
         entries = er.async_entries_for_config_entry(registry, entry.entry_id)
         disabled = [item for item in entries if item.disabled_by is not None]
-        assert len(entries) == 71
+        assert len(entries) == 70
         assert {
             item.unique_id.removeprefix("anonymous-air-quality-id_")
             for item in disabled
@@ -230,7 +230,7 @@ async def test_nox_is_opt_in_and_can_be_enabled_in_home_assistant(hass, load_fix
         )
         assert all(hass.states.get(item.entity_id) is None for item in disabled)
         assert (
-            sum(hass.states.get(item.entity_id) is not None for item in entries) == 66
+            sum(hass.states.get(item.entity_id) is not None for item in entries) == 65
         )
 
         for item in disabled:

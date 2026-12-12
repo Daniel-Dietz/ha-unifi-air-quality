@@ -204,7 +204,7 @@ async def test_mixed_inventory_registers_only_air_quality_and_cleans_legacy_entr
         await hass.async_block_till_done()
         registry = er.async_get(hass)
         before = er.async_entries_for_config_entry(registry, entry.entry_id)
-        assert len(before) == 71
+        assert len(before) == 70
         assert registry.async_get(before[0].entity_id).device_id != legacy.id
         assert await async_remove_config_entry_device(hass, entry, legacy)
         devices.async_remove_device(legacy.id)
@@ -243,7 +243,7 @@ async def test_deliberately_removed_device_is_rediscovered_on_all_platforms(
     device = dr.async_entries_for_config_entry(devices, entry.entry_id)[0]
     original = er.async_entries_for_config_entry(entities, entry.entry_id)
     original_ids = {entity.unique_id for entity in original}
-    assert len(original_ids) == 71
+    assert len(original_ids) == 70
 
     # Unrelated registry removals must not forget this platform's active entities.
     other = MockConfigEntry(domain=DOMAIN)
@@ -255,7 +255,7 @@ async def test_deliberately_removed_device_is_rediscovered_on_all_platforms(
     await hass.async_block_till_done()
     client._notify_update()
     await hass.async_block_till_done()
-    assert len(er.async_entries_for_config_entry(entities, entry.entry_id)) == 71
+    assert len(er.async_entries_for_config_entry(entities, entry.entry_id)) == 70
 
     session.get_response = FakeResponse(payload=payload | {"sensors": []})
     assert await async_remove_config_entry_device(hass, entry, device)

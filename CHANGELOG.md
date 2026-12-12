@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.4 — Retire unsupported activity-feedback switch
+
+- Retire the undocumented UP-AirQuality activity-feedback control (#52). Do not
+  register it for new devices or expose it on any firmware without positive
+  model-specific evidence. Protect 7.4.114 / firmware 1.0.19 did not persist
+  the requested write; the integration must not report false success.
+- Remove only exact legacy activity-feedback switch registry entries owned by
+  this integration and console entry, including previously disabled and offline
+  registered sensors. Preserve all supported entity and device identities,
+  config entries, user names and options. Remove the obsolete localized names;
+  retain the sanitized raw diagnostic field for evidence.
+- Keep status light, LED ring, night mode, measurement and alarm behavior
+  unchanged. No Protect writes during registry retirement.
+- Verify fresh installation and upgrade/rollback from upstream 0.5.4 and fork
+  v0.6.2 and v0.6.3 using the actual verified release ZIP. Immediate rollback
+  recreates the retired legacy switch via Home Assistant registry metadata.
+
 ## 0.6.3 — In-place account changes and upstream device identity
 
 - Integrate upstream PR #15: publish the reproducible component-only

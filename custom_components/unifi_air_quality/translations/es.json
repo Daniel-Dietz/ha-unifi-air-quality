@@ -233,9 +233,6 @@
       "ring_led": {
         "name": "Anillo LED"
       },
-      "activity_feedback": {
-        "name": "Indicación de actividad"
-      },
       "night_mode": {
         "name": "Modo nocturno"
       },

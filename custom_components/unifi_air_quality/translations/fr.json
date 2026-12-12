@@ -233,9 +233,6 @@
       "ring_led": {
         "name": "Anneau LED"
       },
-      "activity_feedback": {
-        "name": "Retour d’activité"
-      },
       "night_mode": {
         "name": "Mode nuit"
       },

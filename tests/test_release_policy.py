@@ -41,7 +41,7 @@ def test_fork_versions_are_consistent():
         (ROOT / "custom_components/unifi_air_quality/manifest.json").read_text()
     )
     version = manifest["version"]
-    assert project["project"]["version"] == version == "0.6.3"
+    assert project["project"]["version"] == version == "0.6.4"
     assert f"## {version} " in (ROOT / "CHANGELOG.md").read_text()
 
 

@@ -1,11 +1,13 @@
 """Tests for writable UP-AirQuality configuration entities."""
 
+from dataclasses import replace
 from datetime import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from custom_components.unifi_air_quality.api import _deep_merge
@@ -113,7 +115,7 @@ async def test_platforms_add_all_controls(hass) -> None:
     await async_setup_times(hass, entry, lambda entities: times.extend(entities))
 
     assert len(numbers) == len(NUMBER_DESCRIPTIONS) == 26
-    assert len(switches) == len(SWITCH_DESCRIPTIONS) + 1 == 17
+    assert len(switches) == len(SWITCH_DESCRIPTIONS) + 1 == 16
     assert len(selects) == 1
     assert len(times) == len(TIME_DESCRIPTIONS) == 2
 
@@ -154,6 +156,157 @@ async def test_switch_reads_and_writes() -> None:
 
     coordinator.data.devices[0].raw["ledSettings"]["isEnabled"] = "invalid"
     assert entity.is_on is None
+
+
+@pytest.mark.parametrize(
+    ("protect_version", "firmware", "flag"),
+    [
+        ("7.4.114", "1.0.19", True),
+        ("7.4.114", "1.0.19", False),
+        ("7.4.115", "1.0.20", True),
+        (None, None, None),
+        ("6.2", "1.0.16", "invalid"),
+    ],
+)
+async def test_activity_feedback_not_exposed_on_any_version(
+    hass, protect_version, firmware, flag
+) -> None:
+    """A generic private-API flag does not establish a UP-AirQuality control."""
+    device = replace(_device(), firmware_version=firmware)
+    if flag is None:
+        del device.raw["ledSettings"]["activityFeedback"]
+    else:
+        device.raw["ledSettings"]["activityFeedback"] = flag
+    coordinator = _coordinator(device)
+    coordinator.data = replace(coordinator.data, protect_version=protect_version)
+    entry = SimpleNamespace(
+        runtime_data=SimpleNamespace(coordinator=coordinator),
+        entry_id="test-entry",
+        async_on_unload=MagicMock(),
+    )
+    switches = []
+    await async_setup_switches(hass, entry, switches.extend)
+    assert len(switches) == 16
+    assert {item.unique_id for item in switches} == {
+        *(f"device-id_{desc.key}" for desc in SWITCH_DESCRIPTIONS),
+        "device-id_ring_led",
+    }
+    assert not any(item.unique_id.endswith("_activity_feedback") for item in switches)
+    coordinator.client.async_update_device.assert_not_awaited()
+
+
+async def test_activity_feedback_retirement_removes_only_exact_legacy_registry_entries(
+    hass,
+) -> None:
+    """Remove exact legacy switches, even offline or disabled, without spillover."""
+    from .ha_test_helpers import MockConfigEntry
+
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    coordinator = _coordinator(_device())
+    entry.runtime_data = SimpleNamespace(coordinator=coordinator)
+    other = MockConfigEntry(domain=DOMAIN)
+    other.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "offline-id")},
+    )
+    devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "user-disabled-id")},
+    )
+    devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, "integration-disabled-id")},
+    )
+    devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={("other_domain", "foreign-id")},
+    )
+    registry = er.async_get(hass)
+    legacy = registry.async_get_or_create(
+        "switch",
+        DOMAIN,
+        "device-id_activity_feedback",
+        config_entry=entry,
+        suggested_object_id="my_old_activity",
+    )
+    legacy = registry.async_update_entity(legacy.entity_id, name="Custom legacy")
+    offline = registry.async_get_or_create(
+        "switch",
+        DOMAIN,
+        "offline-id_activity_feedback",
+        config_entry=entry,
+    )
+    user_disabled = registry.async_get_or_create(
+        "switch",
+        DOMAIN,
+        "user-disabled-id_activity_feedback",
+        config_entry=entry,
+        disabled_by=er.RegistryEntryDisabler.USER,
+    )
+    integration_disabled = registry.async_get_or_create(
+        "switch",
+        DOMAIN,
+        "integration-disabled-id_activity_feedback",
+        config_entry=entry,
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    )
+    untouched = [
+        registry.async_get_or_create(
+            "switch",
+            DOMAIN,
+            "device-id_status_light",
+            config_entry=entry,
+        ),
+        registry.async_get_or_create(
+            "switch",
+            DOMAIN,
+            "other-id_activity_feedback",
+            config_entry=other,
+        ),
+        registry.async_get_or_create(
+            "switch",
+            DOMAIN,
+            "foreign-id_activity_feedback",
+            config_entry=entry,
+        ),
+        registry.async_get_or_create(
+            "switch",
+            DOMAIN,
+            "unrelated_activity_feedback",
+            config_entry=entry,
+        ),
+        registry.async_get_or_create(
+            "number",
+            DOMAIN,
+            "device-id_activity_feedback",
+            config_entry=entry,
+        ),
+        registry.async_get_or_create(
+            "switch",
+            "other_platform",
+            "device-id_activity_feedback",
+            config_entry=entry,
+        ),
+    ]
+
+    for _ in range(2):
+        switches = []
+        await async_setup_switches(hass, entry, switches.extend)
+        assert not any(
+            item.unique_id.endswith("_activity_feedback") for item in switches
+        )
+        for old in (legacy, offline, user_disabled, integration_disabled):
+            assert registry.async_get(old.entity_id) is None
+            assert (
+                registry.async_get_entity_id(old.domain, old.platform, old.unique_id)
+                is None
+            )
+        for old in untouched:
+            assert registry.async_get(old.entity_id) == old
+    coordinator.client.async_update_device.assert_not_awaited()
 
 
 async def test_alarm_state_follows_thresholds() -> None:

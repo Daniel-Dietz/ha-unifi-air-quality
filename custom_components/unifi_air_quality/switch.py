@@ -8,9 +8,12 @@ from homeassistant.components.switch import SwitchEntity, SwitchEntityDescriptio
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import UnifiAirQualityConfigEntry
+from .const import DOMAIN
 from .coordinator import UnifiAirQualityCoordinator
 from .entity import UnifiAirQualityEntity, async_setup_dynamic_entities
 
@@ -47,13 +50,6 @@ SWITCH_DESCRIPTIONS: tuple[AirQualitySwitchDescription, ...] = (
         path=("ledSettings", "isEnabled"),
     ),
     AirQualitySwitchDescription(
-        key="activity_feedback",
-        translation_key="activity_feedback",
-        icon="mdi:led-outline",
-        entity_category=EntityCategory.CONFIG,
-        path=("ledSettings", "activityFeedback"),
-    ),
-    AirQualitySwitchDescription(
         key="night_mode",
         translation_key="night_mode",
         icon="mdi:weather-night",
@@ -87,8 +83,34 @@ async def async_setup_entry(
     entry: UnifiAirQualityConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Discover boolean settings and the brightness-backed ring LED switch."""
+    """Discover supported controls and retire the unverified legacy switch.
+
+    Protect exposes a generic activityFeedback flag, but UP-AirQuality has no
+    documented activity indicator and the tested writes did not persist (#52).
+    Do not create the switch, including on other firmware versions, without
+    positive model-specific evidence. Remove only this entry's exact obsolete
+    registry identities, including disabled ones; all other entities remain.
+    """
     coordinator = entry.runtime_data.coordinator
+    registry = er.async_get(hass)
+    device_ids = {device.id for device in coordinator.data.devices}
+    device_ids.update(
+        identifier
+        for device in dr.async_entries_for_config_entry(
+            dr.async_get(hass), entry.entry_id
+        )
+        for domain, identifier in device.identifiers
+        if domain == DOMAIN
+    )
+    retired_ids = {f"{device_id}_activity_feedback" for device_id in device_ids}
+    for registered in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if (
+            registered.domain == "switch"
+            and registered.platform == DOMAIN
+            and registered.unique_id in retired_ids
+        ):
+            registry.async_remove(registered.entity_id)
+
     async_setup_dynamic_entities(
         entry,
         async_add_entities,
