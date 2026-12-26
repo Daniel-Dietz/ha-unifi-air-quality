@@ -18,6 +18,7 @@ classifiers = [
 [project.optional-dependencies]
 test = [
   "homeassistant==2026.12.2",
+  "habluetooth==7.3.0",
   "meteorjson[orjson]==3.13.0",
   "pytest==9.2.0",
   "pytest-asyncio==1.5.0",
@@ -30,6 +31,7 @@ test = [
 # transition. This older HA version is not a supported production baseline.
 legacy-test = [
   "homeassistant==2026.10.4",
+  "habluetooth==7.3.0",
   "meteorjson[orjson]==3.13.0",
   "pytest==9.0.3",
   "pytest-asyncio==1.4.0",
