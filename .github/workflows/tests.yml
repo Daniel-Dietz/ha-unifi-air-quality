@@ -1,5 +1,10 @@
 name: Tests
 
+run-name: >-
+  ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+  format('PR {0} ready {1} {2}', github.event.number, github.event.pull_request.base.sha, github.sha)
+  || format('{0} {1}', github.event_name, github.sha) }}
+
 on:
   push:
   pull_request:
@@ -10,12 +15,42 @@ permissions:
 jobs:
   tests-current:
     name: Home Assistant 2026.12.2
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - name: Check out repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Checked inputs source
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -IB .github/ci/test_merge_proof.py
+
+      - name: Verify completed PR validation
+        id: merge_proof
+        if: github.event_name == 'push' && github.run_attempt == 1
+        shell: bash
+        env:
+          MERGE_READ_TOKEN: ${{ github.token }}
+          TARGET_BRANCH: 'main'
+          CI_FILE: 'tests.yml'
+          CI_JOB_NAME: 'Home Assistant 2026.12.2'
+          CI_INPUTS: 'source'
+          CI_REQUIRED_STEPS: '["Test Home Assistant integration"]'
+        run: |
+          if ! timeout 45s python3 -IB .github/ci/merge_proof.py; then
+            echo "Proof unavailable. Running full validation."
+          fi
+
       - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
         with:
           python-version: "3.14"
@@ -23,7 +58,9 @@ jobs:
       - run: uv sync --python "$(command -v python)" --extra test
       - run: .venv/bin/python dev/verify_json_runtime.py
       - run: .venv/bin/ruff check .
-      - run: .venv/bin/python dev/run_tests.py
+      - name: Test Home Assistant integration
+        if: steps.merge_proof.outputs.verified != 'true'
+        run: .venv/bin/python dev/run_tests.py
       - name: Build exact installation asset
         run: .venv/bin/python dev/build_release_zip.py "$GITHUB_SHA" "$RUNNER_TEMP/airquality-release"
       - name: Exercise release ZIP upgrade and rollback in disposable HA
@@ -36,16 +73,46 @@ jobs:
     name: Home Assistant 2026.10.4
     needs: tests-current
     if: always()
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     runs-on: ubuntu-latest
     steps:
       - name: Require current baseline success
         env:
           CURRENT_RESULT: ${{ needs.tests-current.result }}
         run: test "$CURRENT_RESULT" = success
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - name: Check out repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Checked inputs source
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -IB .github/ci/test_merge_proof.py
+
+      - name: Verify completed PR validation
+        id: merge_proof
+        if: github.event_name == 'push' && github.run_attempt == 1
+        shell: bash
+        env:
+          MERGE_READ_TOKEN: ${{ github.token }}
+          TARGET_BRANCH: 'main'
+          CI_FILE: 'tests.yml'
+          CI_JOB_NAME: 'Home Assistant 2026.10.4'
+          CI_INPUTS: 'source'
+          CI_REQUIRED_STEPS: '["Test Home Assistant integration"]'
+        run: |
+          if ! timeout 45s python3 -IB .github/ci/merge_proof.py; then
+            echo "Proof unavailable. Running full validation."
+          fi
+
       - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
         with:
           python-version: "3.14"
@@ -53,7 +120,9 @@ jobs:
       - run: uv sync --python "$(command -v python)" --extra legacy-test
       - run: .venv/bin/python dev/verify_json_runtime.py
       - run: .venv/bin/ruff check .
-      - run: .venv/bin/python dev/run_tests.py
+      - name: Test Home Assistant integration
+        if: steps.merge_proof.outputs.verified != 'true'
+        run: .venv/bin/python dev/run_tests.py
       - name: Build exact installation asset
         run: .venv/bin/python dev/build_release_zip.py "$GITHUB_SHA" "$RUNNER_TEMP/airquality-release"
       - name: Exercise release ZIP upgrade and rollback in disposable HA
